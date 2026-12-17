@@ -4,13 +4,13 @@
 <img width="1774" height="887" alt="b3275182-71c9-4eca-b01e-16618888cb74" src="https://github.com/user-attachments/assets/f3dfde0e-17e2-4c2a-b72e-c717c08e19ed" />
 </p>
 
-An extension for SillyTavern designed to provide your roleplay with **long-term memory** capabilities.
+An extension for SillyTavern designed to give your roleplay persistent **long-term memory** and an illustrated in-world chronicle.
 
-The extension helps the AI character keep first-person diary entries and automatically builds a structured dossier of **events, NPCs, locations, gifts, and glossary terms**. It tracks relationship development over time and feeds this information back to the AI invisibly—helping maintain continuity even after the context window fills up or when starting a brand-new chat.
+It maintains a third-person memory dossier, first-person diary entries written from the character's point of view, and structured records of **people, events, locations, gifts, glossary terms, and private notes**. Relevant facts are woven back into the prompt automatically so characters keep their history, secrets, obligations, and relationships even when the context fills up or you start a fresh chat.
 
-Part of the **Tavern RPG Suite**. It integrates with `window.RPG.vitals` (health/conditions) and `window.RPG.scene` (in-game date, time, weather, location) when those modules are installed.
+Part of the **Tavern RPG Suite**, with native cross-module integration for **RPG Status Bar + Bonds**, **RPG Phone**, **RPG Scene Card**, **RPG Map & Locations Engine**, **RPG Vitals**, and **Tavern RPG Suite Hub**.
 
-**Current Version:** 3.9.0
+**Current Version:** 3.9.6
 
 ---
 ## 🚀 Installation
@@ -21,13 +21,26 @@ Part of the **Tavern RPG Suite**. It integrates with `window.RPG.vitals` (health
 
 ### Setup
 1. Open the extension settings and check **Enable Diary**.
-2. Configure an OpenAI-compatible API (such as OpenRouter) with your API URL, key, and preferred model.
-3. A **book icon** will appear on the right edge of the screen inside active chats. Click it to open the diary interface, and drag the window header to reposition it.
+2. Configure an OpenAI-compatible API (such as OpenRouter, LM Studio, or KoboldCpp) with your API URL, key, and preferred model — or leave them blank to automatically reuse your configuration from **Tavern RPG Suite Hub** or sibling Tavern RPG Suite extensions.
+3. A **book icon** will appear in active chats (or inside the **Tavern Suite Menu** / **RPG Living Scene** HUD if installed). Click it to open the diary, and drag the header to reposition it.
 
-### Requirements
+### Requirements & Optional Companions
 * A recent version of SillyTavern.
-* An OpenAI-compatible API for processing summaries.
-* *(Optional)* **RPG Scene Card (≥ 1.5.0)** for in-game time tracking, and **RPG Vitals** for automatic health/condition tracking. Without these, the system defaults to real-world system dates.
+* An OpenAI-compatible API for summarization, entry writing, continuity checks, and compression (local endpoints like LM Studio / KoboldCpp automatically use smart retry queues if busy).
+* *(Optional)* **Tavern RPG Suite** companions (listed below) unlock live time, weather, location, health, relationship, and phone-diary bridges. Everything also works standalone.
+
+---
+
+## 🔗 Tavern RPG Suite Integrations
+
+RPG Diary seamlessly connects with other installed extensions from the **Tavern RPG Suite** when present:
+
+* ❤️ **RPG Status Bar + Bonds (`window.BONDS.relations`)** — Displays live relationship readouts directly on the **People** page (stage, current mood, mutual feelings, conflict indicator, and relationship level), gently syncs relationship levels during summarization, and automatically avoids duplicating relationship scores in the prompt once Bonds already tracks them.
+* 📱 **RPG Phone (`window.RPG.diary` external diaries)** — Phone contacts and group message threads can open and keep their own isolated **External Diaries** directly inside the Diary book interface, complete with separate entries, records, and summarization, without mixing with the main roleplay chat.
+* 🗓️ **RPG Scene Card (`window.RPG.scene` & `window.RPG.world`)** — Stamps every entry, summary, and memory chunk with accurate in-game day, date, time, weather, and active characters; enables automatic day-by-day summarization and scheduled diary entries.
+* 🗺️ **RPG Map & Locations Engine** — Shares location context and lets discovered or secret places stay coordinated across modules.
+* 🩺 **RPG Vitals (`window.RPG.vitals`)** — Passes the character's current health and active conditions/wounds into first-person diary writing so entries naturally reflect how they feel.
+* 🧩 **Tavern RPG Suite Hub** — Shares unified API and Embeddings settings, plus lets you toggle extensions, monitor background tasks, and jump between Suite tools from one place.
 
 ---
 
@@ -35,109 +48,73 @@ Part of the **Tavern RPG Suite**. It integrates with `window.RPG.vitals` (health
 
 | Button | Action |
 | :--- | :--- |
-| ✨ **Summarize chat** | **Incremental update** — scans only the messages added since the last summary and merges them into the existing memory and dossier. (Recommended for regular use). |
-| 🔄 **Full re-summarize**| **Complete rebuild** — re-reads the entire chat from message #1. Use this if memory data appears out of sync or after a major update. |
-| ✍️ **Write entry (AI)** | Instructs the character to write a short first-person diary entry about recent events (utilizes RPG Vitals data if available). |
-| ⚠️ **Check** | **Continuity check** — compares the recent scene against saved facts to detect potential contradictions (e.g., forgotten secrets, inactive conditions, or deceased characters appearing). |
-| 🔀 **Merge** | Combines two or more saved memories (even from different chats) into a single, consistent memory file. |
-| ➡️ **Continue from...** | Imports a saved memory and its complete dossier into the current chat to carry over an existing story. |
-| ➕ **Add** | Allows you to manually add a custom entry to the diary. |
+| ✨ **Summarize chat** | **Incremental update** — scans only messages added since the last summary and merges new facts into the existing memory and dossier (Recommended). |
+| 🔄 **Full re-summarize** | **Complete rebuild** — re-reads the entire chat from message #1 to rebuild the memory and records from scratch. |
+| ✍️ **Write entry (AI)** | Writes a short first-person diary entry from the focus character's perspective about the latest scene (uses RPG Vitals & Scene Card data if present). |
+| ⚠️ **Check** | **Continuity check** — compares the recent scene against saved facts and flags potential contradictions (forgotten secrets, broken promises, wrong places/items, or retired characters). |
+| 🔀 **Merge** | Combines two or more saved memories (from the library or different chats) into a single unified memory dossier. |
+| ➡️ **Continue from...** | Imports a saved memory and its full dossier (and optionally past scenes/entries) into the current chat to continue a story cleanly. |
+| ➕ **Add** | Manually add a custom diary entry, NPC, event, location, gift, or glossary term. |
+| 🗜️ **Compact** *(Memory tab)* | Condenses verbose long-term memory into a tighter summary while guarding key facts, names, and ending continuity anchors — opens a side-by-side draft preview before you decide whether to replace, append, or discard it. |
 
-*Note: The summarization process is designed to handle very long chat logs by processing the text in manageable chunks.*
-
-### Automatic Merging (No Duplicates)
-The system is built to update existing records rather than duplicate them. If an NPC or location already exists in the dossier and new information is detected later in the chat, the extension merges the new details into the existing entry. Old information is preserved, and new text is appended or updated without erasing prior context.
+*Note: Long chat logs are processed in manageable chunks automatically, and duplicate records are avoided by updating and enriching existing cards instead of creating copies.*
 
 ---
 
 ## 🗂️ Core Tabs
 
-* 📔 **Diary** — First-person entries and a **bond meter** tracking how the character feels about you, complete with a relationship drift graph.
-* 📅 **Events** — A chronological log of what happened, when, where, and the key participants.
-* 👥 **NPCs** — Role, description, introduction details, relationship levels, and a **relationship-drift sparkline**.
-* 📍 **Locations** — Details on explored places.
-* 🎁 **Gifts** — Log of items exchanged, including who gave them and why.
-*  **Glossary** — Explanations of world terms, lore, and custom terminology.
-* 📝 **Notes** — Private notes that are hidden from the AI prompt by default unless explicitly enabled.
+* 📔 **Diary** — Illustrated first-person chronicle with leather cover, page-flip animations, entry timeline, mood/location tags, and image attachments.
+* 🧠 **Memory** — The full long-term memory sent to the AI, word count & message coverage tracker, **Lock text** toggle (protects manual edits while still updating dossiers), **Compact** review tool, **Version History** snapshots, and the cross-chat **Saved Memories Library**.
+* 👥 **People** — Unified tab combining your main **Bond** (trust meter, drift sparkline, historical peak warning) and **NPCs** (appearance, how you met, notes, drift sparkline, and live **Bonds** readout when installed). *Can also be split back into separate Bonds and NPCs tabs in settings.*
+* 📅 **Events** — Chronological log of plot beats with timestamps, locations, participants, and causes/consequences.
+* 📍 **Locations** — Grid of visited places with descriptions and automatic icons.
+* 🎁 **Gifts** — Log of exchanged items, directions, givers/receivers, dates, and reasons.
+* 📖 **Glossary & Notes** — World terms/lore definitions alongside private **Notes** (kept hidden from the AI prompt unless enabled in settings).
 
-*All entries support manual editing, image attachments (via URL or local file upload), and a live search filter.*
-
----
-
-## 💾 Memory Management
-
-The **Memory** tab shows exactly what is sent to the AI, including word count and message coverage tracking.
-
-* **Edit Memory:** Manually adjust the plain text summary at any time.
-* **Lock Text:** Freeze the main memory text to prevent automated summaries from overwriting your manual edits. Dossiers (NPCs, events, etc.) will continue to update normally.
-* **Version History:** Revert to previous snapshots if an automated summary misses important details.
-* **Saved Memories Library:** Rename, delete, or load historical memory states.
+*Every tab supports live search, custom image/portrait uploads (with automatic compression), manual editing, 📌 pinning, and 🕰️ marking records as Outdated.*
 
 ---
 
 ## ❤️ Relationship & Bond Tracking
 <img width="763" height="542" alt="Screenshot_3" src="https://github.com/user-attachments/assets/7e0e3837-b99b-4206-a43e-ffa97447c09b" />
 
-The system tracks relationship metrics over time. 
-* The **bond meter** displays the focus character's trust level and status.
-* Each NPC card includes a **drift sparkline** showing how their relationship has developed. 
-* A automatic warning appears if a character's relationship level drops significantly below its historical peak, indicating a potential regression in the AI's behavior. These levels are injected into the context on each turn to help maintain relationship consistency.
+* **Bond Meter & Sparklines:** Tracks how the focus character and key NPCs feel over time, highlighting historical peaks so sudden relationship drops or regressions are spotted immediately.
+* **Who is here Cards:** Automatically surfaces full descriptions of NPCs currently present in the scene or mentioned nearby.
+* **Live Bonds Integration:** Pulls real-time relationship nuances from **RPG Status Bar + Bonds** without duplicating scores.
 
 ---
 
-## 📌 Pinning (Critical Information)
+## 📌 Pinning & 🕰️ Outdated Facts
 
-Every card in the dossier features a **📌 Pin** button. Pinned facts are injected into the AI's prompt on **every single turn**, regardless of the current scene. Use this feature for critical, unchanging facts that the AI must never forget (e.g., a hidden identity, a major outstanding contract, or an active disguise).
-
----
-
-## 🔍 Retrieval Mechanics
-
-The extension injects memory context invisibly into the prompt. You can choose to place it at a specific depth in the recent context, as a header at the start of the chat, or both.
-
-### What is retrieved each turn:
-1. **Pinned Facts:** Always injected.
-2. **Entity Triggers:** If an NPC, location, or item name is mentioned in the recent messages, its dossier entry is automatically included.
-3. **Best Matches:** Highly relevant entries are selected using search algorithms.
-4. **Relationship Anchors:** Current relationship levels and trust statuses are injected to prevent character resets.
-
-### Retrieval Methods:
-* **Keyword Search (BM25):** The default search method, optimized for both English and multilingual text.
-* **Vector RAG (Optional):** Uses vector embeddings to match entries by meaning rather than exact keywords. This allows the system to match concepts across different languages.
-* **Raw Scene Recall:** Optionally indexes the raw chat log in dated chunks to quote past dialogues back to the AI word-for-word when relevant.
+* **📌 Pin:** Pinned records are treated as core truths and injected into the AI's prompt on **every turn** (ideal for disguises, contracts, permanent injuries, or core secrets).
+* **🕰️ Outdated Facts:** Facts that are no longer true (paid-off debts, lifted rules, resolved threats, destroyed locations) can be marked outdated automatically during summarization or toggled manually — preserving them in the book for history while keeping them out of the AI prompt.
 
 ---
 
-## 🔄 Chat Portability & Carry-Over
+## 🔍 Retrieval & Context Injection
 
-Each chat maintains its own isolated diary. To carry progress over to a new chat, you can use the following methods:
+RPG Diary builds a focused memory block and injects it into the prompt at your preferred position: **At depth** (customizable chat depth), **At the top** (system header), or **Both**. You can also toggle individual dossier categories (**Bond**, **Events**, **People**, **Gifts**, **Places**, **Glossary**, **Long-term memory**, **Private notes**) and opt into **in-chat depth placement** so local models keep prompt caches intact.
 
-* **Continue from... (Manual):** Manually import a saved memory dossier (events, NPCs, locations, gifts, and bonds) into the new chat.
-* **Auto-carry memory (Settings):** Configure the system to automatically carry memory over to new chats (options: *Never*, *Same Character Only*, or *Any Chat*).
-* **Verbatim Scene Archive:** Option to carry over the exact historical chat logs for direct quotation.
-
----
-
-## 📥 Import & Export
-
-* **Export / Import (Single Chat):** Save or load a single chat's diary data as a JSON file.
-* **Export / Import (All Chats):** Save or load all diaries and your saved memory library in a single consolidated backup.
+### How context is selected each turn:
+1. **Pinned Facts & Relationship Anchors:** Core pinned facts and relevant trust statuses.
+2. **Scene Presence (`Who is here`):** Descriptions of characters active in the current scene.
+3. **Entity Triggers:** Automatically brings in dossier cards mentioned in recent chat messages.
+4. **Smart Retrieval (BM25 + Optional Vector RAG & AI Rerank):** Matches relevant events, entries, and past scenes by keywords (with Russian/English stemming) or semantic embeddings (cached persistently in IndexedDB), deduplicated against what is already in the summary or visible chat window.
+5. **Raw Scene Recall:** Indexes older chat segments cleanly along scene boundaries so past dialogue can be recalled when needed.
 
 ---
 
-## 🤖 Automation
+## 🌐 Languages, Display & Portability
 
-* **Auto-summarize:** Automatically triggers a summary update when a new in-game day begins (requires RPG Scene Card).
-* **Auto-write diary:** Automatically generates a first-person diary entry at specified in-game day intervals.
-
----
-
-## 👥 Group Chats
-
-The extension fully supports group chats. The diary is saved per group, and summarization processes messages from all active participants. You can select the primary "focus character" using the edit icon next to the byline on the Diary tab.
+* **Full Bilingual UI (`EN / RU`) & Output Language:** Switch the interface between **English** and **Русский** live, and optionally choose whether AI summaries and entries follow the UI language or use a separate output language.
+* **Responsive Book & Mobile View:** Adjustable book scale on desktop and a smooth one-page flip view on narrow/mobile screens.
+* **Chat Portability (`Continue from...` & Auto-Carry):** Carry memories manually or automatically into new chats (*Off*, *Same Character Only*, or *Any Chat*), with optional verbatim scene archive transfer.
+* **Backup (`Import / Export`):** Save or restore a single chat's diary or export all chats and your entire memory library as a JSON backup.
+* **Automation & Group Chats:** Auto-summarize when an in-game day changes or every *N* messages (works even without Scene Card), with full support for group chats and customizable focus characters.
 
 ---
 ## ✨ Screenshots
 
 <img width="1902" height="865" alt="Preview- RPG-Diary" src="https://github.com/user-attachments/assets/927ed929-6b8a-490d-9d65-c016528d6a8f" />
 <img width="1881" height="862" alt="Screenshot_23" src="https://github.com/user-attachments/assets/9731d919-2c47-450f-99e2-41da71bdeb19" />
+
