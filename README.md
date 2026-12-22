@@ -1,7 +1,7 @@
 # 📓 RPG Diary & Memory
 
 <p>
-<img width="1774" height="887" alt="b3275182-71c9-4eca-b01e-16618888cb74" src="https://github.com/user-attachments/assets/f3dfde0e-17e2-4c2a-b01e-16618888cb74" />
+<img width="1774" height="887" alt="b3275182-71c9-4eca-b01e-16618888cb74" src="https://github.com/user-attachments/assets/f3dfde0e-17e2-4c2a-b72e-c717c08e19ed" />
 </p>
 
 An extension for SillyTavern designed to give your roleplay persistent **long-term memory** and an illustrated in-world chronicle.
