@@ -78,10 +78,62 @@ export function refreshBorrowNote() {
     }
 }
 
+// Cached local context-limit detection (KoboldCpp standard endpoint) so we never
+// request max_tokens large enough to evict the system prompt from a local context window.
+const ctxLimitCache = new Map();
+
+export function estimateTokens(text) {
+    return Math.ceil(String(text || '').length / 2.8);
+}
+
+export async function getLocalContextLimit(endpointUrl) {
+    if (!isLocalEndpoint(endpointUrl)) return null;
+    let origin = '';
+    try { origin = new URL(endpointUrl).origin; } catch (e) { return null; }
+    const now = Date.now();
+    const cached = ctxLimitCache.get(origin);
+    if (cached && now - cached.ts < 60000) return cached.limit;
+
+    let ctrl = null, timer = null;
+    try {
+        ctrl = new AbortController();
+        timer = setTimeout(() => ctrl.abort(), 2000);
+        const res = await fetch(origin + '/api/extra/true_max_context_length', { signal: ctrl.signal });
+        if (res.ok) {
+            const data = await res.json();
+            const val = parseInt(data && data.value, 10);
+            const limit = (Number.isFinite(val) && val > 0) ? val : null;
+            ctxLimitCache.set(origin, { limit, ts: now });
+            return limit;
+        }
+    } catch (e) { /* endpoint may not be KoboldCpp — fall back gracefully */ }
+    finally { if (timer) clearTimeout(timer); }
+    ctxLimitCache.set(origin, { limit: null, ts: now });
+    return null;
+}
+
+export function computeSafeMaxTokens(url, systemPrompt, userPrompt, explicitMax, ctxLimit) {
+    const configured = parseInt(rt.settings.maxTokens, 10) || 16000;
+    let req = explicitMax || configured;
+    if (!isLocalEndpoint(url)) return req;
+    if (!explicitMax) req = Math.min(req, 6000);
+    if (Number.isFinite(ctxLimit) && ctxLimit > 0) {
+        const estPrompt = estimateTokens(systemPrompt) + estimateTokens(userPrompt) + 256;
+        const room = ctxLimit - estPrompt - 256;
+        const cap = Math.floor(ctxLimit * 0.45);
+        req = room < 512 ? 512 : Math.max(512, Math.min(req, room, cap));
+    }
+    return Math.max(256, Math.floor(req));
+}
+
 export async function callAI(systemPrompt, userPrompt, maxTokens, temperature) {
     rt.lastFinish = '';
     if (!apiKey()) throw new Error('no-key');
     const url = (apiUrl() || 'https://openrouter.ai/api/v1').replace(/\/$/, '') + '/chat/completions';
+    const ctxLimit = isLocalEndpoint(url) ? await getLocalContextLimit(url) : null;
+    const effMax = computeSafeMaxTokens(url, systemPrompt, userPrompt, maxTokens, ctxLimit);
+    rt.lastMaxTokens = effMax;
+    rt.lastCtxLimit = ctxLimit;
     // (3.9.5) A local server (KoboldCpp and the like) writes one answer at a time; asked while it is still busy with
     // the tavern's reply or another extension, it answers «503 busy» at once, and the summary was lost. Now a busy
     // server is waited for: up to about three minutes for a local one, a few seconds for a remote one.
@@ -96,7 +148,7 @@ export async function callAI(systemPrompt, userPrompt, maxTokens, temperature) {
                     model: apiModel(),
                     messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }],
                     temperature: typeof temperature === 'number' ? temperature : (typeof rt.settings.temperature === 'number' ? rt.settings.temperature : 0.7),
-                    max_tokens: maxTokens || (parseInt(rt.settings.maxTokens) || 16000)
+                    max_tokens: effMax
                 })
             });
             if (res.status === 429 && i === 0) { await new Promise(r => setTimeout(r, 2000)); continue; }
@@ -147,7 +199,7 @@ export function repairModelJson(src) {
                 // a real closing quote is followed by , : } ] or the end; a quote then a new line then "..." is a missing comma
                 const after = d === ',' || d === ':' ? t0[nextSolid(j + 1)] : '';
                 const ends = j >= t0.length || '}]'.includes(d)
-                    || (d === ',' && (after === undefined || '"\'{[}]/'.includes(after) || bareKeyAt(nextSolid(j + 1))))           // "...", "next"  — not  "a "ghost", it walks"
+                    || (d === ',' && (after === undefined || '"\'{[}]/'.includes(after) || bareKeyAt(nextSolid(j + 1)) || /[\r\n]/.test(t0.slice(j + 1, nextSolid(j + 1)))))           // "...", "next"  — not  "a "ghost", it walks"
                     || (d === ':' && (after === undefined || /["'{\[\d\-tfn]/.test(after)))
                     || (d === '"' && /[\r\n]/.test(t0.slice(k + 1, j)));
                 if (ends) { inS = false; out += '"'; }
@@ -167,6 +219,7 @@ export function repairModelJson(src) {
             if (/^(true|false|null)$/.test(word) || (/^[eE]/.test(word) && /\d\.?$/.test(out))) { out += word; k = e - 1; continue; }
             let m = e;
             if (t0[m] === '"') { const n = nextSolid(m + 1); if (t0[n] === ',' || '}]'.includes(t0[n])) m = t0[n] === ',' ? n + 1 : m + 1; }
+            else if (t0[j] === ',' && stack[stack.length - 1] === '{') { m = j + 1; }
             k = m - 1; continue;
         }
         if (c === '/' && t0[k + 1] === '*') { const e = t0.indexOf('*/', k + 2); k = e < 0 ? t0.length : e + 1; continue; }
@@ -195,7 +248,13 @@ export function parseJSON(raw) {
     const tryOne = (x) => {
         try { return JSON.parse(x); } catch (e) { /* tidy and try again */ }
         try { return JSON.parse(x.replace(/,\s*([}\]])/g, '$1').replace(/[“”]/g, '"')); } catch (e) { /* the punctuation of a local model */ }
-        try { return JSON.parse(repairModelJson(x).replace(/,\s*([}\]])/g, '$1')); } catch (e) { return null; }
+        try {
+            const cleaned = repairModelJson(x)
+                .replace(/,\s*(?:,\s*)+/g, ',')
+                .replace(/([{[])\s*,+/g, '$1')
+                .replace(/,\s*([}\]])/g, '$1');
+            return JSON.parse(cleaned);
+        } catch (e) { return null; }
     };
     const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
     const KEYS = ['events', 'npcs', 'entry', 'title', 'bond', 'locations', 'gifts', 'glossary', 'outdated', 'memory'];

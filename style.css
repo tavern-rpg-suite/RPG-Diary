@@ -162,6 +162,7 @@
    its top edge at -8px — so on every switch it visibly jumped and then settled. The
    fade still reads as a page change without anything physically moving. */
 @keyframes rd-fade { from{opacity:0;} to{opacity:1;} }
+#rpg-diary-root .rd-fade.rd-nofade { animation:none; }
 #rpg-diary-root .rd-locked { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; color:var(--sepia); }
 #rpg-diary-root .rd-locked .rd-q { font-family:"Caveat","Ink Free","Segoe Script","Bradley Hand","Brush Script MT",cursive; font-size:80px; color:var(--gold); opacity:.5; line-height:1; }
 #rpg-diary-root .rd-locked p { font-style:italic; font-size:15px; max-width:210px; }
@@ -399,3 +400,224 @@
 /* a phone: the cover's lines stay clear of the strap and wrap instead of running under it */
 #rpg-diary-root .rd-book.rd-one .rd-front { padding: 0 78px 0 26px; box-sizing: border-box; }
 #rpg-diary-root .rd-book.rd-one .rd-fc-sub { text-align: center; line-height: 1.7; max-width: 100%; }
+
+/* ============================================================
+   SEASONS TAB, FILTER BAR, ALIASES, HISTORY, INSPECTOR
+   ============================================================ */
+#rpg-diary-root .rd-tabs { gap: 3px; }
+#rpg-diary-root .rd-tab { padding: 6px 4px; font-size: 10px; }
+#rpg-diary-root .rd-tab.t8 { background: linear-gradient(180deg, #9a6c34, #6d491f); }
+
+#rpg-diary-root .rd-fbar { display: flex; gap: 5px; margin: 6px 0 0; flex: none; }
+#rpg-diary-root .rd-fpill {
+    flex: 1 1 0; padding: 3px 6px; border-radius: 999px; cursor: pointer;
+    font-family: "PT Mono", "Consolas", monospace; font-size: 9px; letter-spacing: .5px;
+    color: var(--ink-soft); background: #efe4c8; border: 1px solid var(--page-edge);
+    transition: background .14s, color .14s, border-color .14s;
+}
+#rpg-diary-root .rd-fpill:hover { border-color: var(--gold); color: var(--ink); }
+#rpg-diary-root .rd-fpill.on { background: var(--oxblood); color: #f3e7cc; border-color: var(--oxblood-deep); }
+
+#rpg-diary-root .rd-aliases { font-size: 11.5px; color: var(--ink-soft); margin: 2px 0 6px; font-style: italic; }
+#rpg-diary-root .rd-aliases b { font-style: normal; color: var(--sepia); font-weight: 600; }
+
+#rpg-diary-root .rd-badge { display: inline-block; padding: 1px 6px; border-radius: 9px; font-size: 8px; letter-spacing: .6px; font-weight: 700; text-transform: uppercase; }
+#rpg-diary-root .rd-badge.m-always { background: #8a2c23; color: #f3e7cc; }
+#rpg-diary-root .rd-badge.m-rag { background: #356b63; color: #f3e7cc; }
+#rpg-diary-root .rd-badge.m-book { background: #dfd1b0; color: #5a4a33; }
+
+#rpg-diary-root .rd-smode { display: flex; gap: 5px; margin: 8px 0 2px; flex-wrap: wrap; }
+#rpg-diary-root .rd-smode-btn {
+    flex: 1 1 0; min-width: 72px; padding: 5px 6px; border-radius: 7px; cursor: pointer;
+    font-family: "PT Mono", "Consolas", monospace; font-size: 9.5px; color: var(--ink-soft);
+    background: #efe4c8; border: 1px solid #c2ac80; transition: background .14s, color .14s, border-color .14s;
+}
+#rpg-diary-root .rd-smode-btn:hover { border-color: var(--gold); color: var(--ink); }
+#rpg-diary-root .rd-smode-btn.on.m-always { background: #8a2c23; color: #f3e7cc; border-color: #591a15; }
+#rpg-diary-root .rd-smode-btn.on.m-rag { background: #356b63; color: #f3e7cc; border-color: #244a44; }
+#rpg-diary-root .rd-smode-btn.on.m-book { background: #6a5330; color: #f3e7cc; border-color: #46351d; }
+
+#rpg-diary-root .rd-rag-tog {
+    font-family: "PT Mono", "Consolas", monospace; font-size: 8.5px; font-weight: 700;
+    padding: 2px 6px; border-radius: 6px; border: 1px solid var(--page-edge);
+    background: #efe4c8; color: var(--ink-soft); opacity: .85; white-space: nowrap;
+}
+#rpg-diary-root .rd-rag-tog:hover { border-color: #356b63; color: #244a44; opacity: 1; }
+#rpg-diary-root .rd-rag-tog.on { background: #356b63; color: #f3e7cc; border-color: #244a44; opacity: 1; }
+
+#rpg-diary-root .rd-hist-fold { margin-top: 8px; font-size: 11.5px; color: var(--ink-soft); }
+#rpg-diary-root .rd-hist-fold > summary { cursor: pointer; font-family: "PT Mono", "Consolas", monospace; font-size: 9px; letter-spacing: .8px; text-transform: uppercase; color: var(--sepia); }
+#rpg-diary-root .rd-hist-list { display: flex; flex-direction: column; gap: 5px; margin-top: 5px; max-height: 130px; overflow-y: auto; padding-right: 4px; }
+#rpg-diary-root .rd-hist-row { display: flex; align-items: center; gap: 6px; padding: 5px 7px; border-radius: 6px; background: #fbf6e8; border: 1px solid var(--page-edge); }
+#rpg-diary-root .rd-hist-prev { font-size: 11.5px; line-height: 1.35; color: var(--ink-soft); }
+
+#rpg-diary-root .rd-inspect-bars { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 8px; }
+#rpg-diary-root .rd-insp-row { display: flex; align-items: center; gap: 6px; font-family: "PT Mono", "Consolas", monospace; font-size: 9px; color: var(--ink-soft); }
+#rpg-diary-root .rd-insp-lbl { flex: 0 0 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#rpg-diary-root .rd-insp-bar { flex: 1; height: 6px; border-radius: 4px; background: #dfd1b0; overflow: hidden; }
+#rpg-diary-root .rd-insp-bar i { display: block; height: 100%; background: linear-gradient(90deg, #8a2c23, #b8902f); }
+#rpg-diary-root .rd-insp-sz { flex: 0 0 38px; text-align: right; color: var(--sepia); }
+#rpg-diary-root .rd-inspect-pre {
+    flex: 1; min-height: 150px; overflow: auto; margin: 0; padding: 8px 10px; border-radius: 7px;
+    background: #fbf6e8; border: 1px solid var(--page-edge); color: var(--ink);
+    font-family: "PT Mono", "Consolas", monospace; font-size: 10.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word;
+}
+#rpg-diary-root .rd-inspect-pre::-webkit-scrollbar { width: 7px; }
+#rpg-diary-root .rd-inspect-pre::-webkit-scrollbar-thumb { background: var(--oxblood); border-radius: 5px; }
+
+/* ============================================================
+   Rounded themed dropdowns (.rpgd-pick) & custom number steppers
+   ============================================================ */
+.rpg-diary-settings select:not([multiple]):not([size]) {
+    -webkit-appearance: none;
+    appearance: none;
+    cursor: pointer;
+    border-radius: 7px;
+    padding-right: 26px !important;
+    background-image: linear-gradient(45deg, transparent 50%, rgba(214, 220, 240, .78) 50%),
+                      linear-gradient(135deg, rgba(214, 220, 240, .78) 50%, transparent 50%) !important;
+    background-position: calc(100% - 13px) 52%, calc(100% - 9px) 52% !important;
+    background-size: 4px 4px, 4px 4px !important;
+    background-repeat: no-repeat !important;
+    transition: border-color .14s ease, box-shadow .14s ease;
+}
+#rpg-diary-root select:not([multiple]):not([size]) {
+    -webkit-appearance: none;
+    appearance: none;
+    cursor: pointer;
+    padding-right: 26px !important;
+    background-image: linear-gradient(45deg, transparent 50%, rgba(74, 54, 32, .8) 50%),
+                      linear-gradient(135deg, rgba(74, 54, 32, .8) 50%, transparent 50%) !important;
+    background-position: calc(100% - 13px) 52%, calc(100% - 9px) 52% !important;
+    background-size: 4px 4px, 4px 4px !important;
+    background-repeat: no-repeat !important;
+    transition: border-color .14s ease, box-shadow .14s ease;
+}
+.rpg-diary-settings select:not([multiple]):not([size])[data-rpgd-open="1"],
+.rpg-diary-settings select:not([multiple]):not([size]):focus-visible {
+    outline: none;
+    border-color: rgba(184, 144, 47, .75) !important;
+    box-shadow: 0 0 0 1px rgba(184, 144, 47, .3), 0 4px 12px rgba(0, 0, 0, .35);
+}
+#rpg-diary-root select:not([multiple]):not([size])[data-rpgd-open="1"],
+#rpg-diary-root select:not([multiple]):not([size]):focus-visible {
+    outline: none;
+    border-color: var(--gold) !important;
+    box-shadow: 0 0 0 1px rgba(184, 144, 47, .35);
+}
+.rpg-diary-settings select:not([multiple]):not([size]) option { background: #1e1915; color: #f1eadc; }
+
+.rpgd-pick {
+    position: fixed;
+    z-index: 100090;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    pointer-events: auto;
+    background: rgba(28, 22, 18, .97);
+    backdrop-filter: blur(10px);
+    color: #f1eadc;
+    border: 1px solid rgba(184, 144, 47, .42);
+    border-radius: 10px;
+    padding: 4px 0;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, .58), 0 1px 0 rgba(255, 255, 255, .05) inset;
+    font: 13px/1.35 var(--mainFontFamily, "Segoe UI", system-ui, sans-serif);
+    transform-origin: top center;
+    animation: rpgd-pick-in .15s cubic-bezier(.2, 1, .3, 1);
+    scrollbar-width: thin;
+    scrollbar-color: rgba(184, 144, 47, .45) transparent;
+}
+.rpgd-pick.up { transform-origin: bottom center; }
+.rpgd-pick.closing { animation: rpgd-pick-out .13s ease forwards; pointer-events: none; }
+.rpgd-pick::-webkit-scrollbar { width: 6px; }
+.rpgd-pick::-webkit-scrollbar-track { background: transparent; }
+.rpgd-pick::-webkit-scrollbar-thumb { background: rgba(184, 144, 47, .45); border-radius: 6px; }
+.rpgd-pick-group {
+    position: sticky; top: -4px; z-index: 1; font-size: 10px; font-weight: 700;
+    letter-spacing: 1px; text-transform: uppercase; color: #e6cf86;
+    background: rgba(22, 17, 14, .97); padding: 5px 12px 4px;
+    border-top: 1px solid rgba(255, 255, 255, .08); border-bottom: 1px solid rgba(255, 255, 255, .08);
+}
+.rpgd-pick-opt {
+    margin: 1px 5px; padding: 6px 10px 6px 24px; border-radius: 6px;
+    cursor: pointer; position: relative; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    transition: background .1s ease, color .1s ease;
+}
+.rpgd-pick-opt.in { padding-left: 28px; }
+.rpgd-pick-opt.hot { background: rgba(184, 144, 47, .22); color: #ffffff; }
+.rpgd-pick-opt.sel { font-weight: 600; color: #f3dfb0; background: rgba(184, 144, 47, .14); }
+.rpgd-pick-opt.sel.hot { background: rgba(184, 144, 47, .3); color: #ffffff; }
+.rpgd-pick-opt.sel::before {
+    content: "✓"; position: absolute; left: 8px; top: 50%; transform: translateY(-50%);
+    font-size: 11px; color: #e6cf86;
+}
+.rpgd-pick-opt.off { opacity: .42; cursor: default; }
+
+/* Parchment variant for the open Diary book */
+.rpgd-pick.paper {
+    background: rgba(246, 238, 214, .98);
+    color: #3a2c18;
+    border: 1px solid rgba(138, 108, 60, .48);
+    box-shadow: 0 12px 28px rgba(42, 28, 12, .38);
+    font-family: "Alegreya", "Palatino Linotype", Georgia, serif;
+    scrollbar-color: rgba(138, 44, 35, .45) transparent;
+}
+.rpgd-pick.paper::-webkit-scrollbar-thumb { background: rgba(138, 44, 35, .42); }
+.rpgd-pick.paper .rpgd-pick-group { color: #8a6c3c; background: rgba(235, 224, 198, .98); border-color: rgba(138, 108, 60, .18); }
+.rpgd-pick.paper .rpgd-pick-opt.hot { background: rgba(184, 144, 47, .2); color: #24190c; }
+.rpgd-pick.paper .rpgd-pick-opt.sel { color: #8a2c23; background: rgba(138, 44, 35, .1); }
+.rpgd-pick.paper .rpgd-pick-opt.sel.hot { background: rgba(138, 44, 35, .17); color: #591a15; }
+.rpgd-pick.paper .rpgd-pick-opt.sel::before { color: #8a2c23; }
+
+@keyframes rpgd-pick-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes rpgd-pick-out { to { opacity: 0; transform: translateY(-3px) scale(.98); } }
+
+/* Custom sleek number steppers */
+.rpg-diary-settings input[type="number"]::-webkit-outer-spin-button,
+.rpg-diary-settings input[type="number"]::-webkit-inner-spin-button,
+#rpg-diary-root input[type="number"]::-webkit-outer-spin-button,
+#rpg-diary-root input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none; margin: 0;
+}
+.rpg-diary-settings input[type="number"],
+#rpg-diary-root input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+.rpg-diary-settings .rpgd-numwrap,
+#rpg-diary-root .rpgd-numwrap { position: relative; display: inline-flex; align-items: stretch; box-sizing: border-box; }
+.rpg-diary-settings .rd-srow > .rpgd-numwrap { flex: 0 0 88px; width: 88px; margin: 0; }
+#rpg-diary-root .rpgd-numwrap { width: 100%; }
+.rpg-diary-settings .rpgd-numwrap input[type="number"],
+#rpg-diary-root .rpgd-numwrap input[type="number"] {
+    width: 100%; box-sizing: border-box; padding-right: 24px !important; padding-left: 6px; margin: 0;
+    text-align: center; border-radius: 7px;
+}
+.rpg-diary-settings .rpgd-spinners {
+    position: absolute; top: 3px; right: 3px; bottom: 3px; width: 20px;
+    display: flex; flex-direction: column; border-radius: 5px; overflow: hidden;
+    border-left: 1px solid rgba(184, 144, 47, .24); background: rgba(184, 144, 47, .08);
+}
+#rpg-diary-root .rpgd-spinners {
+    position: absolute; top: 3px; right: 3px; bottom: 3px; width: 20px;
+    display: flex; flex-direction: column; border-radius: 5px; overflow: hidden;
+    border-left: 1px solid rgba(138, 108, 60, .28); background: rgba(138, 108, 60, .09);
+}
+.rpg-diary-settings .rpgd-spin-btn,
+#rpg-diary-root .rpgd-spin-btn {
+    flex: 1 1 50%; display: flex; align-items: center; justify-content: center;
+    padding: 0; margin: 0; border: 0; background: transparent; cursor: pointer;
+    transition: background .12s ease, color .12s ease;
+}
+.rpg-diary-settings .rpgd-spin-btn { color: rgba(230, 207, 134, .82); }
+.rpg-diary-settings .rpgd-spin-btn + .rpgd-spin-btn { border-top: 1px solid rgba(184, 144, 47, .2); }
+.rpg-diary-settings .rpgd-spin-btn:hover { background: rgba(184, 144, 47, .28); color: #ffffff; }
+#rpg-diary-root .rpgd-spin-btn { color: rgba(90, 74, 51, .82); }
+#rpg-diary-root .rpgd-spin-btn + .rpgd-spin-btn { border-top: 1px solid rgba(138, 108, 60, .22); }
+#rpg-diary-root .rpgd-spin-btn:hover { background: rgba(138, 44, 35, .15); color: #591a15; }
+.rpg-diary-settings .rpgd-numwrap input[type="number"]:disabled ~ .rpgd-spinners,
+#rpg-diary-root .rpgd-numwrap input[type="number"]:disabled ~ .rpgd-spinners { opacity: .35; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+    .rpgd-pick, .rpgd-pick.closing, .rpg-diary-settings select:not([multiple]):not([size]),
+    #rpg-diary-root select:not([multiple]):not([size]), .rpgd-pick-opt,
+    .rpg-diary-settings .rpgd-spin-btn, #rpg-diary-root .rpgd-spin-btn {
+        animation: none; transition: none;
+    }
+}

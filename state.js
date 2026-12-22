@@ -24,6 +24,7 @@ export const rt = {
     rerankBusy: false,
     lastQSet: new Set(),
     hereIds: new Set(),
+    lastInjection: { text: '', chars: 0, tokensEst: 0, parts: [] },
 };
 
 export const vecCache = new Map();   // key `${chunkId}:${hash}` -> Float array. In-memory only (not persisted).
@@ -32,11 +33,14 @@ export const ui = {
     query: '',
     tab: 0,
     ei: 0,
+    seasonSel: 0,
     bondSel: 0,
     evtSel: 0,
     npcSel: 0,
     locSel: 0,
     giftSel: 0,
+    filterOld: 'all',
+    lastRenderKey: '',
     editing: null,
     bookOpen: false,
     animating: false,
@@ -89,7 +93,7 @@ export function ownsChat(id) {
 }
 
 export function freshState() {
-    return { author: '', entries: [], events: [], npcs: [], locations: [], gifts: [], glossary: [], notes: '', summary: '', memoryLocked: false, pendingMemory: '', carriedDossier: '', archiveScenes: [], bond: null, summaries: [], summarizedCount: 0, lastSummaryDay: null, meta: { created: Date.now() } };
+    return { author: '', entries: [], events: [], npcs: [], locations: [], gifts: [], glossary: [], seasons: [], dossierBackups: [], notes: '', summary: '', memoryLocked: false, pendingMemory: '', carriedDossier: '', archiveScenes: [], bond: null, summaries: [], summarizedCount: 0, lastSummaryDay: null, meta: { created: Date.now() } };
 }
 
 /* Anything saved under a bare "group_<id>" key was written when every chat in that
@@ -120,7 +124,7 @@ export function loadState() {
         rt.state = rt.settings.chatStates[chatId];
         const f = freshState();
         for (const k in f) if (!(k in rt.state)) rt.state[k] = f[k];
-        for (const arr of ['entries', 'events', 'npcs', 'locations', 'gifts', 'glossary', 'summaries', 'archiveScenes']) if (!Array.isArray(rt.state[arr])) rt.state[arr] = [];
+        for (const arr of ['entries', 'events', 'npcs', 'locations', 'gifts', 'glossary', 'seasons', 'dossierBackups', 'summaries', 'archiveScenes']) if (!Array.isArray(rt.state[arr])) rt.state[arr] = [];
     } else {
         rt.state = freshState();
         if (rt.settings.lockNewMemory) rt.state.memoryLocked = true;
@@ -258,6 +262,11 @@ export function nowLabel() {
 
 export function norm(x) {
     return String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+export function parseAliases(str) {
+    if (Array.isArray(str)) return str.map(x => String(x || '').trim()).filter(Boolean);
+    return String(str || '').split(/[,;]+/).map(x => x.trim()).filter(Boolean);
 }
 
 export function names() {

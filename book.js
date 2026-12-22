@@ -9,36 +9,130 @@ import { updateCarry, scheduleEmbed, buildInjection } from './memory.js';
 import {
     summarizeChat, generateEntry, checkContradictions,
     compactMemory, toggleMemLock, applyDraft, restoreVersion,
-    saveToLibrary, mergeSummaries,
+    saveToLibrary, mergeSummaries, compactCard, applyCardCompact, restoreDossierBackup,
 } from './summarize.js';
 import {
     findItem, buildL, buildR, fullR, mergeForm, continueForm, alertsForm,
-    memEditForm, bondEditForm, editForm, carrySources, renameLib, deleteLib,
+    memEditForm, bondEditForm, editForm, cardCompactForm, inspectForm, carrySources, renameLib, deleteLib,
     applyContinue, peopleList, bondList, togglePin, toggleOld,
 } from './views.js';
+import { enhanceNumberInputs, pickClose } from './picks.js';
+
+let tabsMetaKey = '';
+let carrySaveTimer = null;
+
+function scheduleCarrySave() {
+    clearTimeout(carrySaveTimer);
+    carrySaveTimer = setTimeout(() => {
+        try { updateCarry(); saveState(false); scheduleEmbed(); } catch (e) { console.warn('[RPG Diary] deferred save', e); }
+    }, 200);
+}
+
+function renderTabs(merged) {
+    const tabsEl = document.getElementById('rd-tabs');
+    if (!tabsEl) return;
+    const key = `${merged ? 1 : 0}:${rt.settings.language || ''}`;
+    if (key !== tabsMetaKey || !tabsEl.children.length) {
+        tabsMetaKey = key;
+        tabsEl.innerHTML = TABS.map((tb, i) => (merged && i === 5) ? '' : `<button class="rd-tab ${tb[2]} ${i === ui.tab ? 'on' : ''}" data-t="${i}">${escapeHtml(t(merged && i === 3 ? 'tab_people' : tb[0]))}</button>`).join('');
+        wireTabs(tabsEl);
+    } else {
+        tabsEl.querySelectorAll('.rd-tab').forEach(b => b.classList.toggle('on', +b.dataset.t === ui.tab));
+    }
+}
+
+function rightHtml() {
+    return ui.editing ? (
+        ui.editing.type === 'merge' ? mergeForm()
+            : ui.editing.type === 'continue' ? continueForm()
+                : ui.editing.type === 'alerts' ? alertsForm()
+                    : ui.editing.type === 'memory' ? memEditForm()
+                        : ui.editing.type === 'bond' ? bondEditForm()
+                            : ui.editing.type === 'card_compact' ? cardCompactForm()
+                                : ui.editing.type === 'inspect' ? inspectForm()
+                                    : editForm()
+    ) : buildR();
+}
+
+function currentSelKey() {
+    return `${ui.tab}:${ui.ei}:${ui.seasonSel}:${ui.bondSel}:${ui.evtSel}:${ui.npcSel}:${ui.locSel}:${ui.giftSel}:${ui.editing ? ui.editing.type + ':' + (ui.editing.id || '') : ''}`;
+}
+
+function renderLeftOnly() {
+    const pageL = document.getElementById('rd-pageL');
+    if (!pageL || !rt.state) return;
+    const keep = [];
+    ['.rd-listcol', '.rd-feed', '.rd-grid', '.rd-vercol', '.rd-entry'].forEach(sel => {
+        const el = pageL.querySelector(sel);
+        if (el && el.scrollTop) keep.push([sel, el.scrollTop]);
+    });
+    pageL.innerHTML = buildL();
+    keep.forEach(([sel, top]) => { const el = pageL.querySelector(sel); if (el) el.scrollTop = top; });
+    enhanceNumberInputs(pageL);
+    wire(pageL);
+}
+
+function renderRightOnly(noFade = false) {
+    const pageR = document.getElementById('rd-pageR');
+    if (!pageR || !rt.state) return;
+    const prevFade = noFade ? pageR.querySelector('.rd-fade') : null;
+    const rfTop = prevFade ? prevFade.scrollTop : 0;
+    ui.lastRenderKey = currentSelKey();
+    pageR.innerHTML = rightHtml();
+    if (rt.aiBusy) pageR.insertAdjacentHTML('beforeend', `<div class="rd-busy">…</div>`);
+    const nextFade = pageR.querySelector('.rd-fade');
+    if (noFade && nextFade) { nextFade.classList.add('rd-nofade'); if (rfTop) nextFade.scrollTop = rfTop; }
+    enhanceNumberInputs(pageR);
+    wire(pageR);
+    if (ui.editing && isOnePage()) setSide('R');
+}
 
 export function renderPanel() {
     const root = document.getElementById('rpg-diary-root');
     if (!root || !rt.state) return;
     const merged = rt.settings.mergePeople !== false;
-    if (merged && ui.tab === 4) ui.tab = 2;
-    document.getElementById('rd-tabs').innerHTML = TABS.map((tb, i) => (merged && i === 4) ? '' : `<button class="rd-tab ${tb[2]} ${i === ui.tab ? 'on' : ''}" data-t="${i}">${escapeHtml(t(merged && i === 2 ? 'tab_people' : tb[0]))}</button>`).join('');
+    if (merged && ui.tab === 5) ui.tab = 3;
+    renderTabs(merged);
     const pageL = document.getElementById('rd-pageL'), pageR = document.getElementById('rd-pageR');
+    const selKey = currentSelKey();
+    const sameCard = selKey === ui.lastRenderKey;
     const keepScroll = [];
     ['.rd-listcol', '.rd-feed', '.rd-grid', '.rd-vercol', '.rd-entry'].forEach(sel => {
         const el = root.querySelector(sel);
         if (el && el.scrollTop) keepScroll.push([sel, el.scrollTop]);
     });
+    if (sameCard) {
+        const rf = pageR.querySelector('.rd-fade');
+        if (rf && rf.scrollTop) keepScroll.push(['#rd-pageR .rd-fade', rf.scrollTop]);
+    }
+    ui.lastRenderKey = selKey;
     pageL.innerHTML = buildL();
-    pageR.innerHTML = ui.editing ? (ui.editing.type === 'merge' ? mergeForm() : ui.editing.type === 'continue' ? continueForm() : ui.editing.type === 'alerts' ? alertsForm() : ui.editing.type === 'memory' ? memEditForm() : ui.editing.type === 'bond' ? bondEditForm() : editForm()) : buildR();
+    pageR.innerHTML = rightHtml();
     if (rt.aiBusy) pageR.insertAdjacentHTML('beforeend', `<div class="rd-busy">…</div>`);
+    if (sameCard) {
+        const nextFade = pageR.querySelector('.rd-fade');
+        if (nextFade) nextFade.classList.add('rd-nofade');
+    }
     keepScroll.forEach(([sel, top]) => {
         const el = root.querySelector(sel);
         if (el) el.scrollTop = top;
     });
-    wire();
+    enhanceNumberInputs(pageL);
+    enhanceNumberInputs(pageR);
+    wire(pageL);
+    wire(pageR);
     renderNav();
     if (ui.editing && isOnePage()) setSide('R');
+}
+
+function wireTabs(tabsEl) {
+    tabsEl.querySelectorAll('.rd-tab').forEach(b => b.onclick = () => {
+        pickClose(false);
+        const n = +b.dataset.t;
+        if (ui.tab === n && !ui.editing) { setSide('L'); return; }
+        ui.tab = n; ui.editing = null; ui.mobileSide = 'L';
+        renderPanel(); setSide('L');
+    });
 }
 
 export function renderNav() {
@@ -51,16 +145,105 @@ export function renderNav() {
     document.getElementById('rd-next').onclick = () => turn(1);
 }
 
-export function wire() {
-    const root = document.getElementById('rpg-diary-root');
-    root.querySelectorAll('.rd-tab').forEach(b => b.onclick = () => { const n = +b.dataset.t; if (ui.tab === n && !ui.editing) { setSide('L'); return; } ui.tab = n; ui.editing = null; ui.mobileSide = 'L'; renderPanel(); setSide('L'); });
+export function wire(scope) {
+    const root = scope || document.getElementById('rpg-diary-root');
+    if (!root) return;
     root.querySelectorAll('.rd-frow[data-e]').forEach(el => el.onclick = () => { turnTo(+el.dataset.e); setSide('R'); });
     root.querySelectorAll('.rd-lrow[data-i]').forEach(el => el.onclick = () => {
         const i = +el.dataset.i, id = TAB_IDS[ui.tab];
-        if (id === 'bond') ui.bondSel = i; else if (id === 'evt') ui.evtSel = i; else if (id === 'npc') ui.npcSel = i; else if (id === 'gift') ui.giftSel = i;
-        renderPanel(); setSide('R');
+        const prev = id === 'seasons' ? ui.seasonSel : id === 'bond' ? ui.bondSel : id === 'evt' ? ui.evtSel : id === 'npc' ? ui.npcSel : id === 'gift' ? ui.giftSel : -1;
+        if (prev === i && !ui.editing) { setSide('R'); return; }
+        if (id === 'seasons') ui.seasonSel = i;
+        else if (id === 'bond') ui.bondSel = i; else if (id === 'evt') ui.evtSel = i; else if (id === 'npc') ui.npcSel = i; else if (id === 'gift') ui.giftSel = i;
+        ui.editing = null;
+        const pageL = document.getElementById('rd-pageL');
+        if (pageL) pageL.querySelectorAll('.rd-lrow[data-i]').forEach(r => r.classList.toggle('sel', +r.dataset.i === i));
+        renderRightOnly(false);
+        setSide('R');
     });
-    root.querySelectorAll('.rd-gcell[data-i]').forEach(el => el.onclick = () => { ui.locSel = +el.dataset.i; renderPanel(); setSide('R'); });
+    root.querySelectorAll('.rd-fpill[data-filter]').forEach(b => b.onclick = () => {
+        const next = b.dataset.filter || 'all';
+        if (ui.filterOld === next) return;
+        ui.filterOld = next;
+        renderLeftOnly();
+    });
+    root.querySelectorAll('.rd-smode-btn[data-mode]').forEach(b => b.onclick = () => {
+        const s = (rt.state.seasons || []).find(x => x.id === b.dataset.id);
+        if (!s) return;
+        const nextMode = ['always', 'rag', 'book'].includes(b.dataset.mode) ? b.dataset.mode : 'always';
+        if (s.mode === nextMode) return;
+        s.mode = nextMode;
+        const group = b.closest('.rd-smode');
+        if (group) {
+            group.querySelectorAll('.rd-smode-btn').forEach(btn => {
+                const on = btn === b;
+                btn.classList.toggle('on', on);
+                btn.classList.remove('m-always', 'm-rag', 'm-book');
+                if (on) btn.classList.add('m-' + nextMode);
+            });
+        }
+        const idx = (rt.state.seasons || []).indexOf(s);
+        const pageL = document.getElementById('rd-pageL');
+        const badge = pageL && idx >= 0 ? pageL.querySelector(`.rd-lrow[data-i="${idx}"] .rd-badge`) : null;
+        if (badge) {
+            badge.className = 'rd-badge m-' + nextMode;
+            badge.textContent = nextMode === 'always' ? t('season_mode_always_short') : nextMode === 'rag' ? t('season_mode_rag_short') : t('season_mode_book_short');
+        }
+        buildInjection();
+        scheduleCarrySave();
+    });
+    const smem = root.querySelector('.rpg-d-seasonmem');
+    if (smem) smem.onclick = () => {
+        ui.editing = { type: 'season', id: null, data: { title: '', status: 'closed', mode: 'rag', text: String(rt.state.summary || '').trim() } };
+        renderRightOnly(false);
+    };
+    root.querySelectorAll('.rpg-d-compactcard').forEach(b => b.onclick = () => compactCard(b.dataset.kind, b.dataset.id));
+    const cca = root.querySelector('.rpg-d-ccapply'); if (cca) cca.onclick = applyCardCompact;
+    root.querySelectorAll('.rpg-d-histrestore').forEach(b => b.onclick = () => {
+        const kind = b.dataset.kind, id = b.dataset.id, hid = b.dataset.hid;
+        let target = null, field = '';
+        if (kind === 'bond') { target = rt.state.bond; field = 'status'; }
+        else if (kind === 'npc') { target = (rt.state.npcs || []).find(x => x.id === id); field = 'note'; }
+        else if (kind === 'season') { target = (rt.state.seasons || []).find(x => x.id === id); field = 'text'; }
+        if (!target || !Array.isArray(target.noteHistory)) return;
+        const h = target.noteHistory.find(x => x.id === hid);
+        if (!h) return;
+        const cur = String(target[field] || '').trim();
+        target[field] = h.text;
+        target.noteHistory = target.noteHistory.filter(x => x.id !== hid);
+        if (cur) { target.noteHistory.unshift({ id: genId(), ts: Date.now(), text: cur, words: cur.split(/\s+/).length }); target.noteHistory = target.noteHistory.slice(0, 5); }
+        updateCarry(); saveState(); buildInjection(); renderPanel();
+        toastr.success(t('card_hist_restored'));
+    });
+    const insp = root.querySelector('.rpg-d-inspect'); if (insp) insp.onclick = () => { buildInjection(); ui.editing = { type: 'inspect' }; renderPanel(); };
+    const icopy = root.querySelector('.rpg-d-inspcopy');
+    if (icopy) icopy.onclick = async () => {
+        const txt = (rt.lastInjection && rt.lastInjection.text || '').trim();
+        if (!txt) return;
+        try { await navigator.clipboard.writeText(txt); toastr.success(t('insp_copied')); }
+        catch (e) { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toastr.success(t('insp_copied')); }
+    };
+    root.querySelectorAll('.rd-rag-tog').forEach(b => b.onclick = (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const lib = rt.settings.summaryLibrary || [];
+        const sm = lib.find(x => x.id === b.dataset.id);
+        if (!sm) return;
+        sm.inRag = !sm.inRag;
+        b.classList.toggle('on', !!sm.inRag);
+        b.textContent = sm.inRag ? t('lib_rag_on') : t('lib_rag_off');
+        saveSettings(false); buildInjection(); scheduleEmbed();
+        toastr.info(sm.inRag ? t('lib_rag_added') : t('lib_rag_removed'));
+    });
+    root.querySelectorAll('.rpg-d-drestore').forEach(b => b.onclick = () => restoreDossierBackup(b.dataset.id));
+    root.querySelectorAll('.rd-gcell[data-i]').forEach(el => el.onclick = () => {
+        const i = +el.dataset.i;
+        if (ui.locSel === i && !ui.editing) { setSide('R'); return; }
+        ui.locSel = i; ui.editing = null;
+        const pageL = document.getElementById('rd-pageL');
+        if (pageL) pageL.querySelectorAll('.rd-gcell[data-i]').forEach(c => c.classList.toggle('sel', +c.dataset.i === i));
+        renderRightOnly(false);
+        setSide('R');
+    });
     const sum = root.querySelector('.rpg-d-sum'); if (sum) sum.onclick = () => summarizeChat(false);
     const rsum = root.querySelector('.rpg-d-resum'); if (rsum) rsum.onclick = () => { if (confirm(t('resum_confirm'))) summarizeChat(true); };
     const chk = root.querySelector('.rpg-d-check'); if (chk) chk.onclick = checkContradictions;
@@ -108,20 +291,40 @@ export function wire() {
 
 /* page flip */
 export function turnTo(ni) {
-    if (ui.animating || ui.tab !== 0 || ui.editing || ni === ui.ei || !rt.state.entries[ni]) { ui.ei = ni; renderPanel(); return; }
+    const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (reduced || ui.animating || ui.tab !== 0 || ui.editing || ni === ui.ei || !rt.state.entries[ni]) { ui.ei = ni; renderPanel(); return; }
     ui.animating = true;
     const pr = document.getElementById('rd-pageR');
+    if (!pr) { ui.animating = false; ui.ei = ni; renderPanel(); return; }
+    let done = false;
+    let safety = setTimeout(() => {
+        if (done) return;
+        done = true;
+        ui.animating = false;
+        if (pr.isConnected) { pr.style.transition = ''; pr.style.transform = ''; }
+        ui.ei = ni;
+        renderPanel();
+    }, 750);
     pr.style.transformOrigin = 'left center';
     pr.style.transition = 'transform .26s ease-in';
     pr.style.transform = 'perspective(1300px) rotateY(-90deg)';
     const out = () => {
+        if (done) return;
         pr.removeEventListener('transitionend', out);
         ui.ei = ni;
         pr.innerHTML = fullR(rt.state.entries[ui.ei]);
-        document.querySelectorAll('#rd-pageL .rd-frow').forEach((el, k) => el.classList.toggle('sel', k === ui.ei));
+        document.querySelectorAll('#rd-pageL .rd-frow').forEach(el => el.classList.toggle('sel', +el.dataset.e === ui.ei));
         pr.style.transition = 'transform .3s ease-out';
         pr.style.transform = 'perspective(1300px) rotateY(0deg)';
-        const inn = () => { pr.removeEventListener('transitionend', inn); pr.style.transition = ''; pr.style.transform = ''; ui.animating = false; wire(); renderNav(); };
+        const inn = () => {
+            if (done) return;
+            done = true;
+            clearTimeout(safety);
+            pr.removeEventListener('transitionend', inn);
+            pr.style.transition = ''; pr.style.transform = '';
+            ui.animating = false;
+            wire(pr); renderNav();
+        };
         pr.addEventListener('transitionend', inn);
     };
     pr.addEventListener('transitionend', out);
@@ -173,6 +376,7 @@ export function openEditor(type, id) {
     else {
         if (type === 'entry') { const st = currentStamp(); data = { date: st.label, loc: st.loc, weather: st.weather, mood: '', tags: [], text: '' }; }
         else if (type === 'evt') { const st = currentStamp(); data = { title: '', when: st.label, where: st.loc, who: '', what: '' }; }
+        else if (type === 'season') { data = { title: '', status: 'closed', mode: 'always', text: '' }; }
         else data = {};
     }
     ui.editing = { type, id: id || null, data };
@@ -206,13 +410,13 @@ export function saveEditor() {
             rt.state.bond.trust = v;
         }
         rt.state.bond.status = (o.status || '').trim();
-        ['role', 'look', 'met', 'portrait'].forEach(k => { if (o[k] != null) rt.state.bond[k] = String(o[k]).trim(); });
+        ['role', 'aliases', 'look', 'met', 'portrait'].forEach(k => { if (o[k] != null) rt.state.bond[k] = String(o[k]).trim(); });
         ui.editing = null; saveState(); renderPanel(); buildInjection(); return;
     }
     const o = readForm(); const type = ui.editing.type;
-    const mapArr = { entry: 'entries', evt: 'events', npc: 'npcs', loc: 'locations', gift: 'gifts', gloss: 'glossary' };
+    const mapArr = { entry: 'entries', evt: 'events', npc: 'npcs', loc: 'locations', gift: 'gifts', gloss: 'glossary', season: 'seasons' };
     let target = ui.editing.id ? findItem(type, ui.editing.id) : null;
-    if (!target) { target = { id: genId(), ts: Date.now() }; rt.state[mapArr[type]].push(target); if (type === 'entry') target.source = 'manual'; }
+    if (!target) { target = { id: genId(), ts: Date.now() }; rt.state[mapArr[type]].push(target); if (type === 'entry') target.source = 'manual'; if (type === 'season') ui.seasonSel = rt.state.seasons.length - 1; }
     if (type === 'entry') {
         target.date = o.date || ''; target.loc = o.loc || ''; target.weather = o.weather || ''; target.mood = o.mood || '';
         target.tags = (o.tags || '').split(',').map(s => s.trim()).filter(Boolean); target.text = o.text || '';
@@ -220,8 +424,22 @@ export function saveEditor() {
         target.portrait = o.portrait || '';
         if (!ui.editing.id) target.source = 'manual';
     } else if (type === 'npc') {
-        target.name = o.name || '?'; target.role = o.role || ''; target.look = o.look || ''; target.met = o.met || ''; target.note = o.note || '';
-        target.icon = 'user'; target.portrait = o.portrait || ''; if (o.trust !== '' && o.trust != null && !isNaN(parseInt(o.trust))) target.trust = clamp(o.trust, 0, 100);
+        target.name = o.name || '?'; target.aliases = (o.aliases || '').trim(); target.role = o.role || ''; target.look = o.look || ''; target.met = o.met || ''; target.note = o.note || '';
+        target.icon = 'user'; target.portrait = o.portrait || '';
+        if (o.trust !== '' && o.trust != null && !isNaN(parseInt(o.trust))) {
+            const v = clamp(o.trust, 0, 100);
+            if (v !== target.trust) {
+                if (!Array.isArray(target.trustHistory)) target.trustHistory = (typeof target.trust === 'number') ? [{ v: target.trust, ts: 0, day: null }] : [];
+                target.trustHistory.push({ v, ts: Date.now(), day: currentStamp().day });
+                if (target.trustHistory.length > 40) target.trustHistory = target.trustHistory.slice(-40);
+            }
+            target.trust = v;
+        }
+    } else if (type === 'season') {
+        target.title = (o.title || '').trim() || t('season_tag');
+        target.status = ['current', 'closed', 'canon'].includes(o.status) ? o.status : 'closed';
+        target.mode = ['always', 'rag', 'book'].includes(o.mode) ? o.mode : 'always';
+        target.text = (o.text || '').trim();
     } else if (type === 'loc') {
         target.name = o.name || '?'; target.desc = o.desc || ''; target.known = !!o.known; target.icon = locIconFor(o.name); target.portrait = o.portrait || '';
     } else if (type === 'gift') {
@@ -237,11 +455,12 @@ export function saveEditor() {
 }
 
 export function delItem(type, id) {
-    const mapArr = { entry: 'entries', evt: 'events', npc: 'npcs', loc: 'locations', gift: 'gifts', gloss: 'glossary' };
+    const mapArr = { entry: 'entries', evt: 'events', npc: 'npcs', loc: 'locations', gift: 'gifts', gloss: 'glossary', season: 'seasons' };
     const arr = rt.state[mapArr[type]]; const i = arr.findIndex(x => x.id === id);
     if (i < 0) return;
     arr.splice(i, 1);
     if (type === 'entry' && ui.ei >= arr.length) ui.ei = Math.max(0, arr.length - 1);
+    if (type === 'season' && ui.seasonSel >= (rt.state.seasons || []).length) ui.seasonSel = Math.max(0, (rt.state.seasons || []).length - 1);
     if (type === 'evt' && ui.evtSel >= rt.state.events.length) ui.evtSel = Math.max(0, rt.state.events.length - 1);
     if (type === 'npc' && ui.npcSel >= rt.state.npcs.length) ui.npcSel = Math.max(0, rt.state.npcs.length - 1);
     if (type === 'loc' && ui.locSel >= rt.state.locations.length) ui.locSel = Math.max(0, rt.state.locations.length - 1);
@@ -395,6 +614,7 @@ export function clampUiIndices() {
     if (!rt.state) return;
     const cl = (i, len) => Math.max(0, Math.min(i || 0, Math.max(0, len - 1)));
     ui.ei = cl(ui.ei, (rt.state.entries || []).length);
+    ui.seasonSel = cl(ui.seasonSel, (rt.state.seasons || []).length);
     const bLen = (rt.settings.mergePeople !== false ? peopleList() : bondList()).length;
     ui.bondSel = cl(ui.bondSel, bLen);
     ui.evtSel = cl(ui.evtSel, (rt.state.events || []).length);
@@ -437,9 +657,11 @@ export function openModal() {
 }
 
 export function closeModal() {
+    pickClose(false);
     const m = document.getElementById('rpg-diary-modal'); if (m) m.classList.remove('visible');
     ui.bigFromMenu = false;
     ui.editing = null;
+    ui.animating = false;
     if (rt.externalKey) {
         rt.externalKey = null; rt.externalLabel = '';
         rt.lastQueryVec = null;
@@ -512,7 +734,7 @@ export function importDiary() {
             if (!confirm(t('t_import_confirm'))) return;
             const fresh = freshState();
             for (const k in fresh) if (k in d) fresh[k] = d[k];
-            for (const arr of ['entries', 'events', 'npcs', 'locations', 'gifts', 'glossary', 'summaries', 'archiveScenes']) if (!Array.isArray(fresh[arr])) fresh[arr] = [];
+            for (const arr of ['entries', 'events', 'npcs', 'locations', 'gifts', 'glossary', 'seasons', 'dossierBackups', 'summaries', 'archiveScenes']) if (!Array.isArray(fresh[arr])) fresh[arr] = [];
             rt.state = fresh;
             const chatId = chatKey(); if (chatId) rt.settings.chatStates[chatId] = rt.state;
             if (Array.isArray(obj.library)) {
@@ -521,7 +743,7 @@ export function importDiary() {
                 rt.settings.summaryLibrary = rt.settings.summaryLibrary.slice(0, 40);
             }
             vecCache.clear(); rt.lastQueryVec = null;
-            ui.ei = 0; ui.evtSel = 0; ui.npcSel = 0; ui.locSel = 0; ui.giftSel = 0; ui.editing = null;
+            ui.ei = 0; ui.seasonSel = 0; ui.evtSel = 0; ui.npcSel = 0; ui.locSel = 0; ui.giftSel = 0; ui.editing = null;
             saveState(); buildInjection(); scheduleEmbed();
             if (document.getElementById('rpg-diary-modal')) renderPanel();
             toastr.success(t('t_import_done'));

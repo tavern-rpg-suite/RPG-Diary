@@ -1,4 +1,4 @@
-export const VERSION = '3.9.6';
+export const VERSION = '3.10.1';
 export const MODULE_NAME = 'rpg_diary';
 export const PROMPT_KEY = 'rpg_diary_memory';
 export const GRADE_MAX = 5;
@@ -20,8 +20,8 @@ export const STOPWORDS = new Set(('the and for that with was were has had have h
 // miss entries referenced in a different inflection. Query and documents go through the same cut.
 export const TOK_GRAM = ['ического', 'ическая', 'ически', 'ами', 'ями', 'ого', 'ому', 'ыми', 'ими', 'ies', 'ах', 'ях', 'ов', 'ев', 'ей', 'ой', 'ый', 'ий', 'ая', 'яя', 'ое', 'ее', 'ые', 'ие', 'ым', 'им', 'ых', 'их', 'ом', 'ем', 'ую', 'юю', 'ся', 'es', 'а', 'я', 'ы', 'и', 'у', 'ю', 'е', 'о', 'ь', 'й', 's'];
 
-export const TABS = [['tab_diary', 'book', 't0'], ['tab_mem', 'key', 't7'], ['tab_bond', 'heart', 't6'], ['tab_evt', 'spark', 't5'], ['tab_npc', 'user', 't1'], ['tab_loc', 'map', 't2'], ['tab_gift', 'gift', 't3'], ['tab_gloss', 'gloss', 't4']];
-export const TAB_IDS = ['diary', 'mem', 'bond', 'evt', 'npc', 'loc', 'gift', 'gloss'];
+export const TABS = [['tab_diary', 'book', 't0'], ['tab_mem', 'key', 't7'], ['tab_seasons', 'book', 't8'], ['tab_bond', 'heart', 't6'], ['tab_evt', 'spark', 't5'], ['tab_npc', 'user', 't1'], ['tab_loc', 'map', 't2'], ['tab_gift', 'gift', 't3'], ['tab_gloss', 'gloss', 't4']];
+export const TAB_IDS = ['diary', 'mem', 'seasons', 'bond', 'evt', 'npc', 'loc', 'gift', 'gloss'];
 
 export const defaultSettings = {
     enabled: false,
@@ -54,7 +54,7 @@ export const defaultSettings = {
     mergePeople: true,       // "Bonds" and "NPCs" as one tab, "People"
     bookScale: 125,          // % — how large the open book may grow on a big screen (it always fits the screen)
     // what goes to the AI from the book (unticked: kept in the book, not sent)
-    sendBond: true, sendEvents: true, sendPeople: true, sendGifts: true, sendPlaces: true, sendGloss: true,           // full cards of the people in the scene (or just mentioned), straight from the book
+    sendBond: true, sendEvents: true, sendPeople: true, sendGifts: true, sendPlaces: true, sendGloss: true, sendSeasons: true,           // full cards of the people in the scene (or just mentioned), straight from the book
     // finding memories (all done by code unless marked)
     ragMinScore: true,       // weak matches are not sent
     skipKnown: true,         // not what the summary or the chat in view already say

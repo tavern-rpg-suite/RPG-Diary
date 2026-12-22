@@ -2,17 +2,17 @@ import { getContext } from '../../../extensions.js';
 import { locIconFor } from './icons.js';
 import {
     rt, ui, hooks, t, saveSettings, ownsChat, saveState, genId,
-    clamp, readVitals, currentStamp, norm, names, authorName, chatKey,
+    clamp, readVitals, currentStamp, norm, names, authorName, chatKey, parseAliases,
 } from './state.js';
-import { apiKey, callAI, coerceText, parseJSON } from './api.js';
+import { apiKey, apiUrl, isLocalEndpoint, getLocalContextLimit, estimateTokens, callAI, coerceText, parseJSON } from './api.js';
 import {
     mapPrompt, memoryPrompt, dossierPrompt, mergeSummariesSys,
-    entryPromptSys, contradictionSys, COMPACT_SYS,
+    entryPromptSys, contradictionSys, COMPACT_SYS, COMPACT_CARD_SYS,
 } from './prompts.js';
 import {
     buildTranscript, chunkLines, snapshotDossier, snapshotFromChat,
     dossierDigest, buildSceneArchive, updateCarry, firstName,
-    bondsLive, buildInjection,
+    bondsLive, buildInjection, tok, cutAtWord,
 } from './memory.js';
 
 export function mainTwin() {
@@ -23,15 +23,32 @@ export function mainTwin() {
 
 export function mergeText(oldV, newV, cap) {
     const o = String(oldV || '').trim(), n = String(newV || '').trim();
+    const lim = cap || 2000;
     if (!n) return o;
-    if (!o) return n;
-    const no = norm(o), nn = norm(n);
-    if (nn.includes(no)) return n;
+    if (!o) return n.length > lim ? cutAtWord(n, lim) : n;
+    const cleanOld = o.replace(/(?:\.\.\.|…)+\s*$/, '').trim();
+    const no = norm(cleanOld), nn = norm(n);
+    if (!nn) return o;
+    if (!no) return n.length > lim ? cutAtWord(n, lim) : n;
+    if (nn.includes(no)) return n.length > lim ? cutAtWord(n, lim) : n;
     if (no.includes(nn)) return o;
-    let out = o.replace(/[.;\s]+$/, '') + '. ' + n;
-    const lim = cap || 700;
-    if (out.length > lim) out = out.slice(0, lim) + '…';
-    return out;
+    // Smart merged-replacement detection: if the model sent back a full rewritten version
+    // covering >= 45% of the old text's unique tokens, replace cleanly instead of duplicating.
+    const oldToks = [...new Set(tok(cleanOld))];
+    if (oldToks.length >= 6 && n.length >= Math.min(cleanOld.length * 0.72, 120)) {
+        const newSet = new Set(tok(n));
+        let hits = 0;
+        for (const w of oldToks) if (newSet.has(w)) hits++;
+        if (hits / oldToks.length >= 0.45) return n.length > lim ? cutAtWord(n, lim) : n;
+    }
+    const out = cleanOld.replace(/[.;\s]+$/, '') + '. ' + n;
+    if (out.length <= lim) return out;
+    // Overflow: NEVER silently drop new facts from Season 2-3. Trim oldest tail cleanly.
+    if (n.length < lim * 0.75) {
+        const room = Math.max(80, lim - n.length - 4);
+        return cutAtWord(cleanOld, room) + ' ' + n;
+    }
+    return cutAtWord(out, lim);
 }
 
 export function markOutdated(arr) {
@@ -82,7 +99,7 @@ export function mergeEvents(arr) {
         const dup = rt.state.events.find(x => norm(x.title) === norm(title));
         if (dup) {
             delete dup.old;
-            dup.what = mergeText(dup.what, e.what, 900);
+            dup.what = mergeText(dup.what, e.what, 2000);
             if (!dup.when && e.when) dup.when = String(e.when);
             if (!dup.where && e.where) dup.where = String(e.where);
             if (!dup.who && e.who) dup.who = String(e.who);
@@ -95,17 +112,33 @@ export function mergeEvents(arr) {
 
 export function mergeNpcs(arr) {
     if (!Array.isArray(arr)) return;
+    const findNpcMatch = (name, aliases) => {
+        const key = norm(name);
+        const incAliases = parseAliases(aliases).map(norm).filter(Boolean);
+        return rt.state.npcs.find(x => {
+            const xk = norm(x.name);
+            if (xk && key && xk === key) return true;
+            const xAliases = parseAliases(x.aliases).map(norm).filter(Boolean);
+            if (key && xAliases.includes(key)) return true;
+            if (xk && incAliases.includes(xk)) return true;
+            return false;
+        });
+    };
     for (const n of arr) {
         if (!n || !n.name) continue;
-        let ex = rt.state.npcs.find(x => x.name.toLowerCase() === String(n.name).toLowerCase());
+        let ex = findNpcMatch(n.name, n.aliases);
         if (!ex) { ex = { id: genId(), name: String(n.name), icon: 'user' }; rt.state.npcs.push(ex); }
         delete ex.old;
         if (n.role) ex.role = String(n.role);
-        ex.look = mergeText(ex.look, n.look, 400);
+        if (n.aliases) {
+            const merged = [...new Set([...parseAliases(ex.aliases), ...parseAliases(n.aliases)])];
+            ex.aliases = merged.join(', ');
+        }
+        ex.look = mergeText(ex.look, n.look, 800);
         const met = n.how_met != null ? n.how_met : n.met;
         const metStr = (met == null || typeof met === 'boolean') ? '' : String(met).trim();
-        if (metStr && !/^(yes|no|true|false|да|нет|y|n)[.!]?$/i.test(metStr)) ex.met = mergeText(ex.met, metStr, 400);
-        ex.note = mergeText(ex.note, n.note, 800);
+        if (metStr && !/^(yes|no|true|false|да|нет|y|n)[.!]?$/i.test(metStr)) ex.met = mergeText(ex.met, metStr, 800);
+        ex.note = mergeText(ex.note, n.note, 2500);
         if (typeof n.trust === 'number') {
             const v = clamp(n.trust, 0, 100);
             if (!Array.isArray(ex.trustHistory)) ex.trustHistory = (typeof ex.trust === 'number') ? [{ v: ex.trust, ts: 0, day: null }] : [];
@@ -123,9 +156,9 @@ export function mergeLocations(arr) {
     if (!Array.isArray(arr)) return;
     for (const l of arr) {
         if (!l || !l.name) continue;
-        let ex = rt.state.locations.find(x => x.name.toLowerCase() === String(l.name).toLowerCase());
+        let ex = rt.state.locations.find(x => norm(x.name) === norm(l.name));
         if (!ex) { ex = { id: genId(), name: String(l.name), known: true }; rt.state.locations.push(ex); }
-        ex.desc = mergeText(ex.desc, l.desc, 600);
+        ex.desc = mergeText(ex.desc, l.desc, 1200);
         ex.icon = locIconFor(l.name, l.icon);
         ex.known = true;
     }
@@ -137,7 +170,7 @@ export function mergeGifts(arr) {
         if (!g || !g.item) continue;
         const dir = g.dir === 'in' ? '←' : '→';
         const dup = rt.state.gifts.find(x => norm(x.item) === norm(g.item) && norm(x.who) === norm(g.who || ''));
-        if (dup) { dup.why = mergeText(dup.why, g.why, 400); if (!dup.when && g.when) dup.when = String(g.when); continue; }
+        if (dup) { dup.why = mergeText(dup.why, g.why, 800); if (!dup.when && g.when) dup.when = String(g.when); continue; }
         rt.state.gifts.push({ id: genId(), dir, item: String(g.item), who: String(g.who || ''), when: String(g.when || ''), why: String(g.why || '') });
     }
 }
@@ -146,19 +179,35 @@ export function mergeGlossary(arr) {
     if (!Array.isArray(arr)) return;
     for (const t2 of arr) {
         if (!t2 || !t2.term) continue;
-        let ex = rt.state.glossary.find(x => x.term.toLowerCase() === String(t2.term).toLowerCase());
+        let ex = rt.state.glossary.find(x => norm(x.term) === norm(t2.term));
         if (!ex) { ex = { id: genId(), term: String(t2.term) }; rt.state.glossary.push(ex); }
-        ex.def = mergeText(ex.def, t2.def, 500);
+        ex.def = mergeText(ex.def, t2.def, 1000);
     }
 }
 
 export function applyDossierData(d) {
     if (!d || typeof d !== 'object') return;
     if (Array.isArray(d.events)) mergeEvents(d.events.map(e => ({ title: e.title, when: e.when, where: e.where, who: e.who, what: e.what })));
-    if (Array.isArray(d.npcs)) mergeNpcs(d.npcs.map(n => ({ name: n.name, role: n.role, look: n.look, how_met: n.met, note: n.note, trust: n.trust })));
+    if (Array.isArray(d.npcs)) mergeNpcs(d.npcs.map(n => ({ name: n.name, aliases: n.aliases, role: n.role, look: n.look, how_met: n.met, note: n.note, trust: n.trust })));
     if (Array.isArray(d.locations)) mergeLocations(d.locations.map(l => ({ name: l.name, desc: l.desc })));
     if (Array.isArray(d.gifts)) mergeGifts(d.gifts.map(g => ({ dir: g.dir === '←' ? 'in' : 'out', item: g.item, who: g.who, when: g.when, why: g.why })));
     if (Array.isArray(d.glossary)) mergeGlossary(d.glossary.map(g => ({ term: g.term, def: g.def })));
+    if (Array.isArray(d.seasons)) {
+        if (!Array.isArray(rt.state.seasons)) rt.state.seasons = [];
+        for (const s of d.seasons) {
+            if (!s || !String(s.text || '').trim()) continue;
+            if (rt.state.seasons.some(x => norm(x.title) === norm(s.title))) continue;
+            rt.state.seasons.push({
+                id: genId(),
+                ts: s.ts || Date.now(),
+                title: String(s.title || ''),
+                status: s.status || 'closed',
+                mode: ['always', 'rag', 'book'].includes(s.mode) ? s.mode : 'rag',
+                text: String(s.text || ''),
+                pin: !!s.pin
+            });
+        }
+    }
     if (d.bond && typeof d.bond === 'object' && !rt.state.bond) rt.state.bond = JSON.parse(JSON.stringify(d.bond));
     if (d.notes && String(d.notes).trim()) {
         const cur = (rt.state.notes || '').trim(), inc = String(d.notes).trim();
@@ -206,7 +255,63 @@ export function saveToLibrary(autoTitleRaw) {
     return true;
 }
 
+export function backupDossier(label) {
+    if (!rt.state) return false;
+    const hasData = (rt.state.summary || '').trim() || rt.state.events.length || rt.state.npcs.length || rt.state.locations.length || rt.state.gifts.length || rt.state.glossary.length || (rt.state.seasons || []).length;
+    if (!hasData) return false;
+    const strip = (o) => { const c = Object.assign({}, o); delete c.portrait; return JSON.parse(JSON.stringify(c)); };
+    if (!Array.isArray(rt.state.dossierBackups)) rt.state.dossierBackups = [];
+    rt.state.dossierBackups.unshift({
+        id: genId(),
+        ts: Date.now(),
+        label: String(label || ''),
+        summary: rt.state.summary || '',
+        bond: rt.state.bond ? strip(rt.state.bond) : null,
+        events: (rt.state.events || []).map(strip),
+        npcs: (rt.state.npcs || []).map(strip),
+        locations: (rt.state.locations || []).map(strip),
+        gifts: (rt.state.gifts || []).map(strip),
+        glossary: (rt.state.glossary || []).map(strip),
+        seasons: (rt.state.seasons || []).map(strip)
+    });
+    rt.state.dossierBackups = rt.state.dossierBackups.slice(0, 5);
+    return true;
+}
+
+export function restoreDossierBackup(id) {
+    if (!rt.state || !Array.isArray(rt.state.dossierBackups)) return false;
+    const bk = rt.state.dossierBackups.find(x => x.id === id);
+    if (!bk) return false;
+    if (!confirm(t('bk_restore_confirm'))) return false;
+    const keepPortraits = (curArr, nextArr, field) => {
+        const byId = new Map((curArr || []).map(x => [x.id, x.portrait]).filter(([, p]) => p));
+        const byName = new Map((curArr || []).map(x => [norm(x[field]), x.portrait]).filter(([k, p]) => k && p));
+        return (nextArr || []).map(raw => {
+            const c = JSON.parse(JSON.stringify(raw));
+            const p = byId.get(c.id) || byName.get(norm(c[field]));
+            if (p) c.portrait = p;
+            return c;
+        });
+    };
+    const bondPortrait = rt.state.bond && rt.state.bond.portrait;
+    backupDossier(t('bk_before_restore'));
+    rt.state.summary = bk.summary || '';
+    rt.state.bond = bk.bond ? JSON.parse(JSON.stringify(bk.bond)) : null;
+    if (rt.state.bond && bondPortrait) rt.state.bond.portrait = bondPortrait;
+    rt.state.events = keepPortraits(rt.state.events, bk.events, 'title');
+    rt.state.npcs = keepPortraits(rt.state.npcs, bk.npcs, 'name');
+    rt.state.locations = keepPortraits(rt.state.locations, bk.locations, 'name');
+    rt.state.gifts = JSON.parse(JSON.stringify(bk.gifts || []));
+    rt.state.glossary = JSON.parse(JSON.stringify(bk.glossary || []));
+    if (Array.isArray(bk.seasons)) rt.state.seasons = JSON.parse(JSON.stringify(bk.seasons));
+    ui.editing = null;
+    updateCarry(); saveState(); if (hooks.renderPanel) hooks.renderPanel(); buildInjection();
+    toastr.success(t('bk_restored'));
+    return true;
+}
+
 export function applySummary(obj, hadPrior, msgN) {
+    backupDossier(hadPrior ? t('bk_before_sum') : t('bk_initial'));
     const memText = coerceText(obj.memory);
     if (memText && rt.state.memoryLocked) {
         rt.state.pendingMemory = memText; rt.state.pendingInfo = null;
@@ -233,7 +338,7 @@ export function applySummary(obj, hadPrior, msgN) {
             if (rt.state.bond.history.length > 40) rt.state.bond.history = rt.state.bond.history.slice(-40);
             rt.state.bond.trust = v;
         }
-        if (obj.bond.status) rt.state.bond.status = mergeText(rt.state.bond.status, String(obj.bond.status), 300);
+        if (obj.bond.status) rt.state.bond.status = mergeText(rt.state.bond.status, String(obj.bond.status), 1500);
     }
     const asList = v => Array.isArray(v) ? v : (v && typeof v === 'object') ? [v] : [];
     mergeEvents(Array.isArray(obj.events) ? obj.events : typeof obj.events === 'string' ? [obj.events] : asList(obj.events));
@@ -254,6 +359,59 @@ export function applySummary(obj, hadPrior, msgN) {
     }
     const st = currentStamp(); if (st.day != null) rt.state.lastSummaryDay = st.day;
     saveToLibrary(obj.title);
+}
+
+async function extractDossier(notes, myChat) {
+    const url = apiUrl();
+    const local = isLocalEndpoint(url);
+    const ctxLimit = local ? await getLocalContextLimit(url) : null;
+    const singleSys = dossierPrompt(notes);
+
+    // Single pass when cloud, unknown context limit, or notes + system + JSON headroom fit comfortably
+    if (!local || !ctxLimit || (estimateTokens(singleSys) + estimateTokens(notes) + 3200 <= ctxLimit)) {
+        const rawJson = await callAI(singleSys, notes);
+        const dossierFinish = rt.lastFinish;
+        return { parsed: parseJSON(rawJson), rawJson, dossierFinish };
+    }
+
+    // Large-notes local chunking fallback: split notes into batches that leave full room for the JSON prompt & reply
+    const sysTok = estimateTokens(dossierPrompt(''));
+    const availTok = Math.max(2000, ctxLimit - sysTok - 3800);
+    const maxBatchChars = Math.max(3500, Math.floor(availTok * 2.4));
+    const batches = chunkLines(String(notes || '').split('\n'), maxBatchChars);
+    const mergedObj = {
+        events: [],
+        npcs: [],
+        locations: [],
+        gifts: [],
+        glossary: [],
+        outdated: [],
+    };
+    let anyParsed = false;
+    let lastRaw = '';
+    let lastFinish = '';
+    const asArr = v => Array.isArray(v) ? v : (v && typeof v === 'object' ? [v] : []);
+
+    for (let i = 0; i < batches.length; i++) {
+        if (!ownsChat(myChat)) return { aborted: true };
+        const batch = batches[i];
+        const raw = await callAI(dossierPrompt(batch), batch, 3500);
+        lastRaw = raw;
+        lastFinish = rt.lastFinish;
+        const p = parseJSON(raw);
+        if (!p || typeof p !== 'object') continue;
+        anyParsed = true;
+        if (p.events) mergedObj.events.push(...(Array.isArray(p.events) ? p.events : (typeof p.events === 'string' ? [p.events] : asArr(p.events))));
+        if (p.npcs) mergedObj.npcs.push(...asArr(p.npcs));
+        if (p.locations) mergedObj.locations.push(...asArr(p.locations));
+        if (p.gifts) mergedObj.gifts.push(...asArr(p.gifts));
+        if (p.glossary) mergedObj.glossary.push(...asArr(p.glossary));
+        if (p.outdated) mergedObj.outdated.push(...asArr(p.outdated));
+        if (p.bond && typeof p.bond === 'object') mergedObj.bond = p.bond;
+        if (p.title) mergedObj.title = p.title;
+        if (p.entry && p.entry.text) mergedObj.entry = p.entry;
+    }
+    return { parsed: anyParsed ? mergedObj : null, rawJson: lastRaw, dossierFinish: lastFinish };
 }
 
 export async function summarizeChat(force) {
@@ -288,14 +446,12 @@ export async function summarizeChat(force) {
         toastr.info(incremental ? t('t_sum_inc', { n: lines.length }) : t('t_summing'));
         const memText = (await callAI(memoryPrompt(prior), notes, 3500) || '').trim();
 
-        const rawJson = await callAI(dossierPrompt(), notes);
-        const dossierFinish = rt.lastFinish;
-        if (!ownsChat(myChat)) { rt.aiBusy = false; return; }
-        const parsed = parseJSON(rawJson);
+        const { aborted, parsed, rawJson, dossierFinish } = await extractDossier(notes, myChat);
+        if (aborted || !ownsChat(myChat)) { rt.aiBusy = false; return; }
         const obj = parsed || {};
         if (rawJson && !parsed) {
             const cut = dossierFinish ? dossierFinish === 'length' : !/}\s*(```)?\s*$/.test(rawJson.trim());
-            console.warn('[RPG Diary] the records reply could not be read:', cut ? 'cut off by the token limit' : 'not valid JSON', '· finish:', dossierFinish || '?', '· length:', rawJson.length);
+            console.warn('[RPG Diary] the records reply could not be read:', cut ? 'cut off by the token limit' : 'not valid JSON', '· finish:', dossierFinish || '?', '· max_tokens:', rt.lastMaxTokens || '?', '· ctxLimit:', rt.lastCtxLimit || '?', '· length:', rawJson.length);
             console.warn('[RPG Diary] the start of that reply (to see what the model sent):', rawJson.slice(0, 600));
             toastr.warning(t(cut ? 't_sum_trunc' : 't_sum_badjson'), '', { timeOut: 14000 });
         }
@@ -326,9 +482,10 @@ export async function mergeSummaries(texts, sources) {
         const { user, char } = names();
         const sys = mergeSummariesSys(char, user);
         const usr = clean.map((s, i) => `--- SUMMARY ${i + 1} ---\n${s}`).join('\n\n');
-        const merged = await callAI(sys, usr);
+        const merged = await callAI(sys, usr, Math.min(parseInt(rt.settings.maxTokens, 10) || 16000, 3500));
         if (!ownsChat(myChat)) { rt.aiBusy = false; return; }
         if (!merged) { toastr.error(t('t_sum_err')); rt.aiBusy = false; if (hooks.renderPanel) hooks.renderPanel(); return; }
+        backupDossier(t('bk_before_merge'));
         rt.state.summary = merged.trim();
         rt.state.summaries.unshift({ id: genId(), ts: Date.now(), name: 'merge', text: rt.state.summary });
         rt.state.summaries = rt.state.summaries.slice(0, 12);
@@ -367,7 +524,7 @@ export async function generateEntry() {
         const st = currentStamp();
         const vitLine = vit ? `Current state: ${vit.hp != null ? `HP ${vit.hp}/${vit.hpMax}` : ''}${(vit.buffs && vit.buffs.length) ? `; conditions: ${vit.buffs.map(b => b.name).join(', ')}` : ''}.` : '';
         const sys = entryPromptSys(char, user, vitLine);
-        const text = await callAI(sys, recent);
+        const text = await callAI(sys, recent, Math.min(parseInt(rt.settings.maxTokens, 10) || 16000, 1500));
         if (!ownsChat(myChat)) { rt.aiBusy = false; return; }
         if (!text) { toastr.error(t('t_write_err')); rt.aiBusy = false; if (hooks.renderPanel) hooks.renderPanel(); return; }
         rt.state.entries.push({
@@ -405,7 +562,7 @@ export async function checkContradictions() {
     const myChat = rt.currentChatId;
     rt.aiBusy = true; if (hooks.renderPanel) hooks.renderPanel();
     try {
-        const raw = await callAI(contradictionSys(), `ESTABLISHED FACTS:\n${facts}\n\nRECENT SCENE:\n${recent}`);
+        const raw = await callAI(contradictionSys(), `ESTABLISHED FACTS:\n${facts}\n\nRECENT SCENE:\n${recent}`, Math.min(parseInt(rt.settings.maxTokens, 10) || 16000, 2500));
         if (!ownsChat(myChat)) { rt.aiBusy = false; return; }
         const obj = parseJSON(raw);
         const list = (obj && Array.isArray(obj.conflicts)) ? obj.conflicts : [];
@@ -515,4 +672,56 @@ export function restoreVersion(id) {
     rt.state.summaries = rt.state.summaries.slice(0, 20);
     updateCarry(); saveState(); if (hooks.renderPanel) hooks.renderPanel(); buildInjection();
     toastr.success(t('mem_restored'));
+}
+
+export async function compactCard(kind, id) {
+    if (rt.aiBusy) return;
+    if (!apiKey()) { toastr.warning(t('t_need_key')); return; }
+    let target = null, field = '', name = '';
+    if (kind === 'bond') {
+        target = rt.state.bond; field = 'status'; name = authorName();
+    } else if (kind === 'npc') {
+        target = (rt.state.npcs || []).find(x => x.id === id); field = 'note'; name = target ? target.name : '';
+    } else if (kind === 'season') {
+        target = (rt.state.seasons || []).find(x => x.id === id); field = 'text'; name = target ? (target.title || t('tab_seasons')) : '';
+    }
+    const orig = target ? String(target[field] || '').trim() : '';
+    if (!orig) { toastr.info(t('mem_none')); return; }
+    const myChat = rt.currentChatId;
+    rt.aiBusy = true; if (hooks.renderPanel) hooks.renderPanel();
+    try {
+        toastr.info(t('card_compact_busy'));
+        const ct = Number.isFinite(+rt.settings.compactTemp) ? Math.max(0, Math.min(2, +rt.settings.compactTemp)) : 0.5;
+        const out = String(await callAI(COMPACT_CARD_SYS, orig, 2500, ct) || '').trim();
+        if (!ownsChat(myChat)) { rt.aiBusy = false; return; }
+        if (!out) { toastr.error(t('t_sum_err')); rt.aiBusy = false; if (hooks.renderPanel) hooks.renderPanel(); return; }
+        const fixedTypos = [];
+        const draft = repairTypos(out, orig, fixedTypos);
+        const low = draft.toLowerCase();
+        const lost = memoryMarkers(orig).filter(x => !low.includes(x.toLowerCase())).slice(0, 14);
+        const from = orig.split(/\s+/).length, to = draft.split(/\s+/).length;
+        ui.editing = { type: 'card_compact', kind, id: id || null, name, from, to, lost, typos: fixedTypos.slice(0, 12), orig, draft };
+        toastr.success(t('card_compact_ready'));
+    } catch (e) { console.error('[RPG Diary] card compact failed:', e); toastr.error(t('t_sum_err')); }
+    rt.aiBusy = false; if (hooks.renderPanel) hooks.renderPanel();
+}
+
+export function applyCardCompact() {
+    const e = ui.editing;
+    if (!e || e.type !== 'card_compact') return;
+    let target = null, field = '';
+    if (e.kind === 'bond') { target = rt.state.bond; field = 'status'; }
+    else if (e.kind === 'npc') { target = (rt.state.npcs || []).find(x => x.id === e.id); field = 'note'; }
+    else if (e.kind === 'season') { target = (rt.state.seasons || []).find(x => x.id === e.id); field = 'text'; }
+    if (!target) { ui.editing = null; if (hooks.renderPanel) hooks.renderPanel(); return; }
+    const prev = String(target[field] || '').trim();
+    if (prev) {
+        if (!Array.isArray(target.noteHistory)) target.noteHistory = [];
+        target.noteHistory.unshift({ id: genId(), ts: Date.now(), text: prev, words: prev.split(/\s+/).length });
+        target.noteHistory = target.noteHistory.slice(0, 5);
+    }
+    target[field] = String(e.draft || '').trim();
+    ui.editing = null;
+    updateCarry(); saveState(); if (hooks.renderPanel) hooks.renderPanel(); buildInjection();
+    toastr.success(t('mem_saved'));
 }

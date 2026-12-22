@@ -1,3 +1,4 @@
+import { defaultSettings } from './constants.js';
 import { rt, ui, t, escapeHtml, saveSettings } from './state.js';
 import { refreshBorrowNote } from './api.js';
 import { testEmbeddings } from './embeddings.js';
@@ -6,6 +7,7 @@ import {
     renderPanel, fitBook, ensureButton, syncModalChrome,
     exportDiary, importDiary, exportAll, importAll,
 } from './book.js';
+import { installDiaryPicks, enhanceNumberInputs, pickClose } from './picks.js';
 
 export function settingsHtml() {
     const opt = (v, cur, label) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${escapeHtml(label)}</option>`;
@@ -40,7 +42,7 @@ export function settingsHtml() {
                     ${chk('rpgd-inchat', 'set_inchat')}${num('rpgd-injdepth', 'set_injdepth', 'min="0" max="20"')}${num('rpgd-injentries', 'set_injentries', 'min="0" max="12"')}${num('rpgd-injbudget', 'set_injbudget', 'min="200" max="6000"')}`)}
                 ${sub(`📤 ${escapeHtml(t('set_send_h'))}`, `<div class="rd-sendgrid">
                     ${chk('rpgd-sendbond', 'send_bond')}${chk('rpgd-sendevents', 'send_events')}${chk('rpgd-sendpeople', 'send_people')}
-                    ${chk('rpgd-sendgifts', 'send_gifts')}${chk('rpgd-sendplaces', 'send_places')}${chk('rpgd-sendgloss', 'send_gloss')}</div>${note('set_send_note')}`)}
+                    ${chk('rpgd-sendgifts', 'send_gifts')}${chk('rpgd-sendplaces', 'send_places')}${chk('rpgd-sendgloss', 'send_gloss')}${chk('rpgd-sendseasons', 'send_seasons')}</div>${note('set_send_note')}`)}
                 ${sub(`🔎 ${escapeHtml(t('set_find_h'))}`, `
                     ${chk('rpgd-minscore', 'set_minscore')}${chk('rpgd-skipknown', 'set_skipknown')}${chk('rpgd-scenesplit', 'set_scenesplit')}${chk('rpgd-ctxheaders', 'set_ctxheaders')}
                     ${chk('rpgd-dedupe', 'set_dedupe')}${chk('rpgd-recency', 'set_recency')}${chk('rpgd-outdated', 'set_outdated')}${chk('rpgd-rerank', 'set_rerank')}${note('set_find_note')}`)}
@@ -69,7 +71,17 @@ export function bindSettings() {
     const set = (id, key, kind) => {
         const el = $(id); if (!el) return;
         if (kind === 'check') { el.checked = !!rt.settings[key]; el.onchange = () => { rt.settings[key] = el.checked; saveSettings(); postSettingChange(); }; }
-        else if (kind === 'num') { el.value = rt.settings[key]; el.onchange = () => { rt.settings[key] = parseFloat(el.value); saveSettings(); postSettingChange(); }; }
+        else if (kind === 'num') {
+            el.value = rt.settings[key];
+            el.onchange = () => {
+                const raw = parseFloat(el.value);
+                let v = Number.isFinite(raw) ? raw : (Number.isFinite(defaultSettings[key]) ? defaultSettings[key] : 0.7);
+                const lo = el.getAttribute('min'), hi = el.getAttribute('max');
+                if (lo !== null && lo !== '' && Number.isFinite(Number(lo))) v = Math.max(Number(lo), v);
+                if (hi !== null && hi !== '' && Number.isFinite(Number(hi))) v = Math.min(Number(hi), v);
+                rt.settings[key] = v; el.value = String(v); saveSettings(); postSettingChange();
+            };
+        }
         else if (kind === 'int') { el.value = rt.settings[key]; el.onchange = () => { rt.settings[key] = parseInt(el.value) || 0; saveSettings(); postSettingChange(); }; }
         else { el.value = rt.settings[key] || ''; el.onchange = () => { rt.settings[key] = el.value; saveSettings(); postSettingChange(); }; }
     };
@@ -98,16 +110,30 @@ export function bindSettings() {
     set('rpgd-scenesearch', 'sceneSearch', 'check'); set('rpgd-scenemax', 'sceneMax', 'int'); set('rpgd-sceneskip', 'sceneSkipTail', 'int');
     set('rpgd-useembed', 'useEmbeddings', 'check'); set('rpgd-emburl', 'embedUrl', 'str'); set('rpgd-embkey', 'embedKey', 'str'); set('rpgd-embmodel', 'embedModel', 'str');
     const ck = (id, key) => { const el = $(id); if (!el) return; el.checked = rt.settings[key] !== false; el.onchange = () => { rt.settings[key] = el.checked; saveSettings(); postSettingChange(); }; };
-    ck('rpgd-whohere', 'whoHere'); ck('rpgd-bondssync', 'bondsSync'); ck('rpgd-mergepeople', 'mergePeople');
+    ck('rpgd-whohere', 'whoHere'); ck('rpgd-bondssync', 'bondsSync');
+    {
+        const mp = $('rpgd-mergepeople');
+        if (mp) {
+            mp.checked = rt.settings.mergePeople !== false;
+            mp.onchange = () => {
+                rt.settings.mergePeople = mp.checked;
+                saveSettings();
+                ui.tab = 0; ui.bondSel = 0;
+                postSettingChange();
+                try { if (document.getElementById('rpg-diary-modal')?.classList.contains('visible')) renderPanel(); } catch (e) { /* closed */ }
+            };
+        }
+    }
     { const bs = $('rpgd-bookscale'); if (bs) { bs.value = Number(rt.settings.bookScale) || 125; bs.onchange = () => { const v = Math.max(80, Math.min(160, parseInt(bs.value, 10) || 125)); rt.settings.bookScale = v; bs.value = v; saveSettings(); try { if (document.getElementById('rpg-diary-modal')?.classList.contains('visible')) fitBook(); } catch (e) { /* closed */ } }; } }
-    ck('rpgd-sendbond', 'sendBond'); ck('rpgd-sendevents', 'sendEvents'); ck('rpgd-sendpeople', 'sendPeople'); ck('rpgd-sendgifts', 'sendGifts'); ck('rpgd-sendplaces', 'sendPlaces'); ck('rpgd-sendgloss', 'sendGloss');
-    const mp = $('rpgd-mergepeople'); if (mp) mp.addEventListener('change', () => { ui.tab = 0; ui.bondSel = 0; try { if (document.getElementById('rpg-diary-modal')?.classList.contains('visible')) renderPanel(); } catch (e) { /* closed */ } }); ck('rpgd-anchorscene', 'anchorSceneOnly'); ck('rpgd-trimcarried', 'trimCarried');
+    ck('rpgd-sendbond', 'sendBond'); ck('rpgd-sendevents', 'sendEvents'); ck('rpgd-sendpeople', 'sendPeople'); ck('rpgd-sendgifts', 'sendGifts'); ck('rpgd-sendplaces', 'sendPlaces'); ck('rpgd-sendgloss', 'sendGloss'); ck('rpgd-sendseasons', 'sendSeasons');
+    ck('rpgd-anchorscene', 'anchorSceneOnly'); ck('rpgd-trimcarried', 'trimCarried');
     ck('rpgd-minscore', 'ragMinScore'); ck('rpgd-skipknown', 'skipKnown'); ck('rpgd-scenesplit', 'sceneSplit'); ck('rpgd-ctxheaders', 'ctxHeaders');
     ck('rpgd-dedupe', 'ragDedupe'); ck('rpgd-outdated', 'outdatedFacts'); ck('rpgd-persistvec', 'persistVectors');
     const ck0 = (id, key) => { const el = $(id); if (!el) return; el.checked = rt.settings[key] === true; el.onchange = () => { rt.settings[key] = el.checked; saveSettings(); postSettingChange(); }; };
     ck0('rpgd-recency', 'recencyWeight'); ck0('rpgd-rerank', 'rerank');
     const lg = $('rpgd-lang');
     if (lg) lg.addEventListener('change', () => {
+        pickClose(false);
         const box = document.querySelector('.rpg-diary-settings');
         if (!box || !box.parentElement) return;
         const content = box.querySelector('.inline-drawer-content');
@@ -124,6 +150,8 @@ export function bindSettings() {
             if (document.getElementById('rpg-diary-modal')?.classList.contains('visible')) renderPanel();
         } catch (e) { /* modal not open */ }
     });
+    installDiaryPicks();
+    enhanceNumberInputs(document.querySelector('.rpg-diary-settings'));
 }
 
 export function postSettingChange() {

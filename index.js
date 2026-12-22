@@ -17,6 +17,7 @@ import {
 } from './summarize.js';
 import { renderPanel, ensureButton, openModal, closeModal } from './book.js';
 import { settingsHtml, bindSettings } from './settings.js';
+import { pickClose } from './picks.js';
 
 setHooks({
     scheduleEmbed,
@@ -30,9 +31,10 @@ setHooks({
 
 /* ============================================================ EVENTS + INIT */
 export function onChatChanged() {
+    pickClose(false);
     loadState();
     ensureButton();          // hide it again if we've dropped back to the home screen
-    ui.ei = 0; ui.bondSel = 0; ui.evtSel = 0; ui.npcSel = 0; ui.locSel = 0; ui.giftSel = 0; ui.editing = null;
+    ui.ei = 0; ui.seasonSel = 0; ui.bondSel = 0; ui.evtSel = 0; ui.npcSel = 0; ui.locSel = 0; ui.giftSel = 0; ui.filterOld = 'all'; ui.editing = null; ui.animating = false;
     rt.lastQueryVec = null;
     buildInjection();
     scheduleEmbed();

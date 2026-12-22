@@ -2,7 +2,7 @@ import { getContext } from '../../../extensions.js';
 import { setExtensionPrompt, extension_prompt_roles } from '../../../../script.js';
 import { PROMPT_KEY, STOPWORDS, TOK_GRAM } from './constants.js';
 import { I18N } from './locales/i18n.js';
-import { rt, vecCache, hooks, t, saveState, ownsChat, isExternal, externalLines, sceneDayNumber, readScene, names } from './state.js';
+import { rt, vecCache, hooks, t, saveState, ownsChat, isExternal, externalLines, sceneDayNumber, readScene, names, parseAliases } from './state.js';
 import { apiKey, callAI, parseJSON } from './api.js';
 import { RERANK_SYS } from './prompts.js';
 import { vecKey, indexText, hashText, idbGetMany, idbPutMany, embedConfigured, embed, cosine } from './embeddings.js';
@@ -170,10 +170,21 @@ export function memoryChunks() {
     for (const e of rt.state.entries) c.push({ id: 'e' + e.id, type: 'diary', date: e.date || '', day: e.gameDay, ts: e.ts, pin: !!e.pin, name: '', text: e.text || '', extra: (e.tags || []).join(' ') + ' ' + (e.loc || '') + ' ' + (e.mood || '') });
     for (const v of rt.state.events) if (!v.old && rt.settings.sendEvents !== false) c.push({ id: 'v' + v.id, type: 'event', date: v.when || '', day: v.day, ts: v.ts, pin: !!v.pin, name: v.title, text: `${v.title}: ${v.what || ''}`.trim(), extra: (v.where || '') + ' ' + (v.who || '') });
     if (rt.settings.ragDossiers !== false) {
-        for (const n of rt.state.npcs) if (!n.old && rt.settings.sendPeople !== false) c.push({ id: 'n' + n.id, type: 'npc', date: '', ts: 0, pin: !!n.pin, name: n.name, text: `${n.name}: ${n.role || ''}. ${n.look || ''} ${n.met || ''} ${n.note || ''}`.trim(), extra: n.name });
+        for (const n of rt.state.npcs) if (!n.old && rt.settings.sendPeople !== false) c.push({ id: 'n' + n.id, type: 'npc', date: '', ts: 0, pin: !!n.pin, name: n.name, aliases: n.aliases || '', text: `${n.name}: ${n.role || ''}. ${n.look || ''} ${n.met || ''} ${n.note || ''}`.trim(), extra: n.name + (n.aliases ? ' ' + n.aliases : '') });
         for (const g of rt.state.gifts) if (!g.old && rt.settings.sendGifts !== false) c.push({ id: 'g' + g.id, type: 'gift', date: g.when || '', ts: 0, pin: !!g.pin, name: g.item, text: `${g.item} — ${g.who || ''}. ${g.why || ''}`.trim(), extra: g.item + ' ' + (g.who || '') });
         for (const l of rt.state.locations) if (l.known && !l.old && rt.settings.sendPlaces !== false) c.push({ id: 'l' + l.id, type: 'loc', date: '', ts: 0, pin: !!l.pin, name: l.name, text: `${l.name}: ${l.desc || ''}`.trim(), extra: l.name });
         for (const gl of rt.state.glossary) if (!gl.old && rt.settings.sendGloss !== false) c.push({ id: 'x' + gl.id, type: 'gloss', date: '', ts: 0, pin: !!gl.pin, name: gl.term, text: `${gl.term}: ${gl.def || ''}`.trim(), extra: gl.term });
+    }
+    if (rt.settings.sendSeasons !== false) {
+        for (const s of (rt.state.seasons || [])) {
+            if (!s || s.mode !== 'rag' || !String(s.text || '').trim()) continue;
+            c.push({ id: 'sn' + s.id, type: 'season', date: '', day: null, ts: s.ts || 0, pin: !!s.pin, name: s.title || '', text: `${s.title ? s.title + ': ' : ''}${s.text || ''}`.trim(), extra: s.title || '' });
+        }
+        for (const sm of (rt.settings.summaryLibrary || [])) {
+            if (!sm || !sm.inRag || !String(sm.text || '').trim()) continue;
+            if (sm.srcChat && sm.srcChat === rt.currentChatId) continue;
+            c.push({ id: 'lib' + sm.id, type: 'season', date: '', day: null, ts: sm.ts || 0, pin: false, name: sm.title || '', text: `${sm.title ? sm.title + ': ' : ''}${sm.text || ''}`.trim(), extra: (sm.title || '') + ' ' + (sm.char || '') });
+        }
     }
     for (const sc of sceneChunks()) c.push(sc);
     (rt.state.archiveScenes || []).forEach((a, i) => c.push({ id: 'a' + i, type: 'scene', date: a.date || '', day: a.day, ts: 0, pin: false, name: '', text: a.text || '', extra: '' }));
@@ -186,14 +197,33 @@ export function recentText() {
     return (buildTranscript().slice(-6).join(' ') + ' ' + (sc && sc.loc ? sc.loc : '')).toLowerCase();
 }
 
+export function escapeRegExp(s) {
+    return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function matchNameInText(name, aliases, hay) {
+    if (!hay) return false;
+    const h = String(hay).toLowerCase();
+    const hitTerm = (raw, minLen) => {
+        const term = String(raw || '').toLowerCase().trim();
+        if (term.length < minLen) return false;
+        return new RegExp('(^|[^\\p{L}\\p{N}])' + escapeRegExp(term) + '($|[^\\p{L}\\p{N}])', 'u').test(h);
+    };
+    const nm = String(name || '').toLowerCase().trim();
+    if (nm.length >= 3 && (h.includes(nm) && hitTerm(nm, 3))) return true;
+    const first = nm.split(/[\s(]+/)[0];
+    if (first && first.length >= 4 && hitTerm(first, 4)) return true;
+    for (const al of parseAliases(aliases)) {
+        if (hitTerm(al, 3)) return true;
+    }
+    return false;
+}
+
 export function triggeredChunks(chunks, hay) {
     const hits = [];
     for (const c of chunks) {
-        if (!c.name || c.type === 'diary') continue;
-        const nm = String(c.name).toLowerCase().trim();
-        if (nm.length < 3) continue;
-        const first = nm.split(/\s+/)[0];
-        if (hay.includes(nm) || (first.length >= 4 && hay.includes(first))) hits.push(c);
+        if (!c.name || c.type === 'diary' || c.type === 'season') continue;
+        if (matchNameInText(c.name, c.aliases || '', hay)) hits.push(c);
     }
     return hits;
 }
@@ -323,7 +353,7 @@ export async function rerankNow() {
 }
 
 export function diversify(list, limit) {
-    const perType = { diary: 2, event: 3, npc: 3, gift: 2, loc: 2, gloss: 2, scene: Math.max(0, parseInt(rt.settings.sceneMax) || 2) };
+    const perType = { diary: 2, event: 3, npc: 3, gift: 2, loc: 2, gloss: 2, season: 2, scene: Math.max(0, parseInt(rt.settings.sceneMax) || 2) };
     const used = {}; const out = [];
     for (const c of list) {
         used[c.type] = used[c.type] || 0;
@@ -382,7 +412,8 @@ export function snapshotDossier() {
         npcs: rt.state.npcs.map(strip),
         locations: rt.state.locations.map(strip),
         gifts: rt.state.gifts.map(strip),
-        glossary: rt.state.glossary.map(strip)
+        glossary: rt.state.glossary.map(strip),
+        seasons: (rt.state.seasons || []).map(strip)
     };
 }
 
@@ -398,7 +429,8 @@ export function snapshotFromChat(chatId) {
         npcs: (src.npcs || []).map(strip),
         locations: (src.locations || []).map(strip),
         gifts: (src.gifts || []).map(strip),
-        glossary: (src.glossary || []).map(strip)
+        glossary: (src.glossary || []).map(strip),
+        seasons: (src.seasons || []).map(strip)
     };
 }
 
@@ -414,10 +446,10 @@ export function dossierDigest(s0) {
     if (known.length) parts.push((t('tab_loc')) + ' — ' + known.map(l => l.name).join(', '));
     if (s.glossary.length) parts.push((t('tab_gloss')) + ' — ' + s.glossary.map(g => `${g.term}: ${g.def || ''}`).join('; '));
     let out = parts.join('\n');
-    if (out.length > 1600) {
-        const cut = out.slice(0, 1600);
+    if (out.length > 3200) {
+        const cut = out.slice(0, 3200);
         const at = Math.max(cut.lastIndexOf('; '), cut.lastIndexOf('\n'));
-        out = (at > 800 ? cut.slice(0, at) : cut.slice(0, cut.lastIndexOf(' '))) + ' …';
+        out = (at > 1200 ? cut.slice(0, at) : cut.slice(0, Math.max(0, cut.lastIndexOf(' ')))) + ' …';
     }
     return out;
 }
@@ -471,7 +503,7 @@ export function relDay(day) {
     return diff > 0 ? ` · ${diff} ${t('days_ago')}` : '';
 }
 
-export function typeTag(type) { return type === 'scene' ? (t('scene_tag') + ' — ') : type === 'event' ? (t('tab_evt') + ' — ') : type === 'npc' ? 'NPC — ' : type === 'gift' ? (t('tab_gift') + ' — ') : type === 'loc' ? (t('tab_loc') + ' — ') : type === 'gloss' ? (t('tab_gloss') + ' — ') : ''; }
+export function typeTag(type) { return type === 'scene' ? (t('scene_tag') + ' — ') : type === 'event' ? (t('tab_evt') + ' — ') : type === 'npc' ? 'NPC — ' : type === 'gift' ? (t('tab_gift') + ' — ') : type === 'loc' ? (t('tab_loc') + ' — ') : type === 'gloss' ? (t('tab_gloss') + ' — ') : type === 'season' ? (t('season_tag') + ' — ') : ''; }
 
 export function cutAtWord(s, max) {
     if (s.length <= max) return s;
@@ -534,8 +566,7 @@ export function whoHereCards() {
         if (!n || !n.name || n.old) continue;
         const f = firstName(n.name);
         if (!f || skip.has(f)) continue;
-        const full = String(n.name).toLowerCase().trim();
-        const named = said.includes(full) || (f.length >= 4 && new RegExp('(^|[^\\p{L}])' + f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '', 'u').test(said));
+        const named = matchNameInText(n.name, n.aliases || '', said);
         if (present.has(f) || named) out.push(n);
     }
     return out.sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || (b.trust || 0) - (a.trust || 0)).slice(0, 5);
@@ -555,9 +586,9 @@ export function bondsTells(name) { const d = bondsLive(name); return !!(d && (d.
 export function npcCard(n, levelShown) {
     const bits = [];
     const real = v => { const x = String(v || '').trim(); return x && !/^(unknown|n\/a|none|нет|неизвестно|—|-|\?)\.?$/i.test(x) ? x : ''; };
-    if (real(n.look)) bits.push(`${t('inj_here_looks')}: ${real(n.look)}`);
-    if (real(n.met)) bits.push(`${t('inj_here_met')}: ${real(n.met)}`);
-    if (real(n.note)) bits.push(`${t('inj_here_note')}: ${real(n.note)}`);
+    if (real(n.look)) bits.push(`${t('inj_here_looks')}: ${cutAtWord(real(n.look), 400)}`);
+    if (real(n.met)) bits.push(`${t('inj_here_met')}: ${cutAtWord(real(n.met), 400)}`);
+    if (real(n.note)) bits.push(`${t('inj_here_note')}: ${cutAtWord(real(n.note), 900)}`);
     const lvl = typeof n.trust === 'number' && !levelShown && !bondsTells(n.name) ? ` [${t('relationship').toLowerCase()} ${n.trust}/100]` : '';
     return `• ${n.name}${n.role ? ' — ' + n.role : ''}${lvl}${bits.length ? '. ' + bits.join('. ') : ''}`;
 }
@@ -567,6 +598,7 @@ export function injPos() { return rt.settings.inChat ? 1 : 2; }
 export function buildInjection() {
     const TOP_KEY = PROMPT_KEY + '_top';
     const clear = () => {
+        rt.lastInjection = { text: '', chars: 0, tokensEst: 0, parts: [] };
         setExtensionPrompt(PROMPT_KEY, '', 2, 0, false, extension_prompt_roles.SYSTEM);
         setExtensionPrompt(TOP_KEY, '', 2, 0, false, extension_prompt_roles.SYSTEM);
     };
@@ -574,9 +606,14 @@ export function buildInjection() {
     if (!rt.settings.enabled || !rt.state) { clear(); return; }
     if (rt.settings.injectMemory === false) { clear(); return; }
     const blocks = [];
+    const parts = [];
+    const addBlock = (label, txt) => {
+        blocks.push(txt);
+        parts.push({ label, chars: txt.length, tokensEst: Math.ceil(txt.length / 3.5) });
+    };
     const sc = readScene();
     const nowLine = (sc && (sc.label || sc.loc)) ? `${t('inj_now')}: ${[sc.label, sc.loc].filter(Boolean).join(' · ')}` : '';
-    if (nowLine) blocks.push(nowLine);
+    if (nowLine) addBlock(t('inj_now'), nowLine);
     let mem = (rt.state.summary || '').trim();
     let dossier = '';
     let carried = false;
@@ -594,7 +631,14 @@ export function buildInjection() {
     } else if (rt.settings.carryDossier && rt.state.carriedDossier) {
         dossier = String(rt.state.carriedDossier).trim();
     }
-    if (mem && rt.settings.injectSummary !== false) blocks.push(`${t('inj_memory_head')}\n${mem}`);
+    if (mem && rt.settings.injectSummary !== false) addBlock(t('tab_mem'), `${t('inj_memory_head')}\n${mem}`);
+    const alwaysSeasons = (rt.settings.sendSeasons !== false)
+        ? (rt.state.seasons || []).filter(s => s && s.mode === 'always' && String(s.text || '').trim())
+        : [];
+    if (alwaysSeasons.length) {
+        const sBody = alwaysSeasons.map(s => `${s.title ? '[' + s.title + ']\n' : ''}${String(s.text).trim()}`).join('\n\n');
+        addBlock(t('tab_seasons'), `${t('inj_seasons_head')}\n${sBody}`);
+    }
     if (dossier && rt.settings.trimCarried !== false) {
         dossier = dossier.split('\n').filter(l => !/^BOND — /.test(l)).join('\n').trim();
     }
@@ -609,7 +653,7 @@ export function buildInjection() {
         if (rt.settings.sendGloss === false) off.push(...heads('tab_gloss'));
         if (off.length) dossier = dossier.split('\n').filter(l => !off.some(h => l.startsWith(h))).join('\n').trim();
     }
-    if (dossier) blocks.push(`${t('inj_dossier_head')}\n${dossier}`);
+    if (dossier) addBlock(t('inj_dossier_head'), `${t('inj_dossier_head')}\n${dossier}`);
     const anchorList = [];
     const { char } = names();
     if (rt.state.bond && typeof rt.state.bond.trust === 'number' && !bondsTells(char))
@@ -624,18 +668,19 @@ export function buildInjection() {
         .sort((a, b) => b.trust - a.trust).slice(0, 10);
     for (const n of anchorNpcs) anchorList.push(`${n.name}: ${n.trust}/100`);
     if (rt.settings.sendBond === false) anchorList.length = 0;
-    if (anchorList.length) blocks.push(`${t('inj_anchor_head')}\n${anchorList.join('; ')}\n${t('inj_anchor_note')}`);
+    if (anchorList.length) addBlock(t('inj_anchor_head'), `${t('inj_anchor_head')}\n${anchorList.join('; ')}\n${t('inj_anchor_note')}`);
     const hereCards = whoHereCards();
     rt.hereIds = new Set(hereCards.map(n => n.id));
     const leveled = new Set(anchorNpcs.map(n => n.id));
-    if (hereCards.length) blocks.push(`${t('inj_here_head')}\n${hereCards.map(n => npcCard(n, leveled.has(n.id))).join('\n')}`);
+    if (hereCards.length) addBlock(t('inj_here_head'), `${t('inj_here_head')}\n${hereCards.map(n => npcCard(n, leveled.has(n.id))).join('\n')}`);
     const extras = retrieveMemory();
-    if (extras) blocks.push(`${t('inj_diary_head')}\n${extras}`);
-    if (rt.settings.notesToAI && rt.state.notes && rt.state.notes.trim()) blocks.push(`Player notes:\n${rt.state.notes.trim()}`);
-    const hasContent = (mem && rt.settings.injectSummary !== false) || extras || dossier || anchorList.length || hereCards.length;
+    if (extras) addBlock(t('inj_diary_head'), `${t('inj_diary_head')}\n${extras}`);
+    if (rt.settings.notesToAI && rt.state.notes && rt.state.notes.trim()) addBlock(t('notes_tab'), `Player notes:\n${rt.state.notes.trim()}`);
+    const hasContent = (mem && rt.settings.injectSummary !== false) || alwaysSeasons.length || extras || dossier || anchorList.length || hereCards.length;
     if (!hasContent) { clear(); return; }
-    if (chatIsNew() && rt.settings.injectOnNew === false && !rt.settings.ragToggle && !carried) { clear(); return; }
+    if (chatIsNew() && rt.settings.injectOnNew === false && !rt.settings.ragToggle && !carried && !alwaysSeasons.length) { clear(); return; }
     const text = `\n[${t('inj_wrap')} — ${t('inj_hint')}]\n${blocks.join('\n\n')}\n[/${t('inj_wrap')}]\n`;
+    rt.lastInjection = { text, chars: text.length, tokensEst: Math.ceil(text.length / 3.5), parts };
     if (rt.settings.injectMode === 'both') {
         setExtensionPrompt(PROMPT_KEY, text, injPos(), rt.settings.injectDepth || 4, false, extension_prompt_roles.SYSTEM);
         setExtensionPrompt(TOP_KEY, text, 2, 9999, false, extension_prompt_roles.SYSTEM);

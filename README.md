@@ -1,7 +1,7 @@
 # 📓 RPG Diary & Memory
 
 <p>
-<img width="1774" height="887" alt="b3275182-71c9-4eca-b01e-16618888cb74" src="https://github.com/user-attachments/assets/f3dfde0e-17e2-4c2a-b72e-c717c08e19ed" />
+<img width="1774" height="887" alt="b3275182-71c9-4eca-b01e-16618888cb74" src="https://github.com/user-attachments/assets/f3dfde0e-17e2-4c2a-b01e-16618888cb74" />
 </p>
 
 An extension for SillyTavern designed to give your roleplay persistent **long-term memory** and an illustrated in-world chronicle.
@@ -10,7 +10,7 @@ It maintains a third-person memory dossier, first-person diary entries written f
 
 Part of the **Tavern RPG Suite**, with native cross-module integration for **RPG Status Bar + Bonds**, **RPG Phone**, **RPG Scene Card**, **RPG Map & Locations Engine**, **RPG Vitals**, and **Tavern RPG Suite Hub**.
 
-**Current Version:** 3.9.6
+**Current Version:** 3.10.1
 
 ---
 ## 🚀 Installation
@@ -55,7 +55,8 @@ RPG Diary seamlessly connects with other installed extensions from the **Tavern 
 | 🔀 **Merge** | Combines two or more saved memories (from the library or different chats) into a single unified memory dossier. |
 | ➡️ **Continue from...** | Imports a saved memory and its full dossier (and optionally past scenes/entries) into the current chat to continue a story cleanly. |
 | ➕ **Add** | Manually add a custom diary entry, NPC, event, location, gift, or glossary term. |
-| 🗜️ **Compact** *(Memory tab)* | Condenses verbose long-term memory into a tighter summary while guarding key facts, names, and ending continuity anchors — opens a side-by-side draft preview before you decide whether to replace, append, or discard it. |
+| 🗜️ **Compact** *(Memory / Cards / Seasons)* | Condenses verbose long-term memory, character notes, or season blocks into a tighter summary while guarding key facts, names, and numbers — opens a draft preview before applying, and keeps previous versions so you can roll back anytime. |
+| 👁️ **To AI** *(Memory tab)* | **Injection Inspector** — shows the exact memory block currently sent to the AI, with a per-section size breakdown, approximate token count, and one-click copy. |
 
 *Note: Long chat logs are processed in manageable chunks automatically, and duplicate records are avoided by updating and enriching existing cards instead of creating copies.*
 
@@ -64,14 +65,15 @@ RPG Diary seamlessly connects with other installed extensions from the **Tavern 
 ## 🗂️ Core Tabs
 
 * 📔 **Diary** — Illustrated first-person chronicle with leather cover, page-flip animations, entry timeline, mood/location tags, and image attachments.
-* 🧠 **Memory** — The full long-term memory sent to the AI, word count & message coverage tracker, **Lock text** toggle (protects manual edits while still updating dossiers), **Compact** review tool, **Version History** snapshots, and the cross-chat **Saved Memories Library**.
-* 👥 **People** — Unified tab combining your main **Bond** (trust meter, drift sparkline, historical peak warning) and **NPCs** (appearance, how you met, notes, drift sparkline, and live **Bonds** readout when installed). *Can also be split back into separate Bonds and NPCs tabs in settings.*
+* 🧠 **Memory** — The full long-term memory sent to the AI, word count & message coverage tracker, **Lock text** toggle (protects manual edits while still updating dossiers), **Compact** review tool, **To AI** injection inspector, **Version History**, automatic **Dossier Snapshots** (full rollbacks before each summary/merge without touching portraits), and the cross-chat **Saved Memories Library** (with per-volume **RAG** toggles).
+* 📚 **Seasons** — Dedicated archive & permanent lore tab for multi-season campaigns. Store closed arcs, core rules, canon, or character dynamics safely away from automatic summarization overwrites. Each block can be switched live between **Always in AI**, **On topic (RAG)**, or **Book only**, and **From Memory** creates a new block prefilled with your current summary.
+* 👥 **People** — Unified tab combining your main **Bond** (trust meter, drift sparkline, historical peak warning) and **NPCs** (appearance, how you met, notes, **aliases**, **Compact** note compression with version history, drift sparkline, and live **Bonds** readout when installed). *Can also be split back into separate Bonds and NPCs tabs in settings.*
 * 📅 **Events** — Chronological log of plot beats with timestamps, locations, participants, and causes/consequences.
 * 📍 **Locations** — Grid of visited places with descriptions and automatic icons.
 * 🎁 **Gifts** — Log of exchanged items, directions, givers/receivers, dates, and reasons.
 * 📖 **Glossary & Notes** — World terms/lore definitions alongside private **Notes** (kept hidden from the AI prompt unless enabled in settings).
 
-*Every tab supports live search, custom image/portrait uploads (with automatic compression), manual editing, 📌 pinning, and 🕰️ marking records as Outdated.*
+*Every tab supports live search, custom image/portrait uploads (with automatic compression), manual editing, 📌 pinning, and 🕰️ marking records as Outdated (with **All / Active / Outdated** quick filters on People and Events).*
 
 ---
 
@@ -93,7 +95,7 @@ RPG Diary seamlessly connects with other installed extensions from the **Tavern 
 
 ## 🔍 Retrieval & Context Injection
 
-RPG Diary builds a focused memory block and injects it into the prompt at your preferred position: **At depth** (customizable chat depth), **At the top** (system header), or **Both**. You can also toggle individual dossier categories (**Bond**, **Events**, **People**, **Gifts**, **Places**, **Glossary**, **Long-term memory**, **Private notes**) and opt into **in-chat depth placement** so local models keep prompt caches intact.
+RPG Diary builds a focused memory block and injects it into the prompt at your preferred position: **At depth** (customizable chat depth), **At the top** (system header), or **Both**. You can also toggle individual dossier categories (**Bond**, **Events**, **People**, **Gifts**, **Places**, **Glossary**, **Seasons**, **Long-term memory**, **Private notes**) and opt into **in-chat depth placement** so local models keep prompt caches intact.
 
 ### How context is selected each turn:
 1. **Pinned Facts & Relationship Anchors:** Core pinned facts and relevant trust statuses.
@@ -117,4 +119,3 @@ RPG Diary builds a focused memory block and injects it into the prompt at your p
 
 <img width="1902" height="865" alt="Preview- RPG-Diary" src="https://github.com/user-attachments/assets/927ed929-6b8a-490d-9d65-c016528d6a8f" />
 <img width="1881" height="862" alt="Screenshot_23" src="https://github.com/user-attachments/assets/9731d919-2c47-450f-99e2-41da71bdeb19" />
-

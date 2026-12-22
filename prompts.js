@@ -1,4 +1,4 @@
-import { rt, outLang, names, earlierEntries } from './state.js';
+import { rt, outLang, names, earlierEntries, parseAliases } from './state.js';
 
 export function mapPrompt() {
     const { user, char } = names();
@@ -22,18 +22,33 @@ You MUST capture, if present:
 Output terse factual bullets, no headings, no preamble, in ${outLang()}.`;
 }
 
-export function existingDossierBlock() {
+export function existingDossierBlock(notesText = '') {
     if (!rt.state) return '';
     const p = [];
     const od = x => (x && x.old ? ' (outdated)' : '');
-    if (rt.state.npcs.length) p.push('NPCs: ' + rt.state.npcs.map(n => `${n.name}${od(n)} — role: ${n.role || '?'}; how_met: ${n.met || '?'}; note: ${n.note || '?'}`).join(' | '));
+    if (rt.state.npcs.length) {
+        const fullNpc = n => `${n.name}${od(n)} — role: ${n.role || '?'}; how_met: ${n.met || '?'}; note: ${n.note || '?'}`;
+        const shortNpc = n => `${n.name}${od(n)}${n.role ? ` (${n.role})` : ''}`;
+        const allFull = 'NPCs: ' + rt.state.npcs.map(fullNpc).join(' | ');
+        if (allFull.length > 4000 && notesText) {
+            const hay = String(notesText).toLowerCase();
+            const isMentioned = n => {
+                if (n.pin) return true;
+                const cands = [n.name, ...parseAliases(n.aliases)].map(x => String(x || '').toLowerCase().trim()).filter(x => x.length >= 3);
+                return cands.some(c => hay.includes(c) || (c.split(/\s+/)[0].length >= 4 && hay.includes(c.split(/\s+/)[0])));
+            };
+            p.push('NPCs: ' + rt.state.npcs.map(n => isMentioned(n) ? fullNpc(n) : shortNpc(n)).join(' | '));
+        } else {
+            p.push(allFull);
+        }
+    }
     if (rt.state.events.length) p.push('EVENTS: ' + rt.state.events.map(e => e.title + od(e)).join(' | '));
     if (rt.state.locations.length) p.push('LOCATIONS: ' + rt.state.locations.map(l => l.name + od(l)).join(', '));
     if (rt.state.gifts.length) p.push('GIFTS: ' + rt.state.gifts.map(g => `${g.item} (${g.who})${od(g)}`).join(' | '));
     if (rt.state.glossary.length) p.push('GLOSSARY: ' + rt.state.glossary.map(g => g.term + od(g)).join(', '));
     if (!p.length) return '';
     let blk = p.join('\n');
-    if (blk.length > 2500) blk = blk.slice(0, 2500) + '…';
+    if (blk.length > 6000) blk = blk.slice(0, 6000) + '…';
     return `\nEXISTING DOSSIER (already recorded — do NOT duplicate these, UPDATE them):\n"""${blk}"""\nRules for these:
 - If you have NEW information about someone/something already listed, return that entry again USING THE SAME EXACT NAME/TITLE, and write the COMPLETE merged version (old facts + new facts). Never return a shorter, poorer version of an existing entry — that would erase what we know.
 - Only create a NEW entry for someone/something genuinely not in the list.
@@ -61,10 +76,10 @@ export function memoryPrompt(prior) {
         + 'Return ONLY the memory text (300-700 words) in ' + outLang() + '. No JSON, no headings, no preamble.';
 }
 
-export function dossierPrompt() {
+export function dossierPrompt(notesText = '') {
     const nm = names();
     return 'Extract structured records from the roleplay notes below. Focus character: "' + nm.char + '". Player: "' + nm.user + '".\n'
-        + existingDossierBlock() + '\n'
+        + existingDossierBlock(notesText) + '\n'
         + (earlierEntries(3) ? 'EARLIER DIARY ENTRIES (already written — the new "entry" must not repeat their openings, images, turns of phrase or conclusions):\n"""' + earlierEntries(3) + '"""\n\n' : '')
         + 'Return STRICT JSON only, nothing else:\n'
         + '{\n'
@@ -114,4 +129,13 @@ export const COMPACT_SYS = [
     'Before output, compare the result against the source and restore any missing facts or causal links.',
     'Keep the very last line word for word.',
     'Return ONLY the compacted memory text.'
+].join('\n');
+
+export const COMPACT_CARD_SYS = [
+    'Compress this roleplay dossier note without losing any factual information.',
+    'Keep EVERY unique fact, name, title, number, item, place, secret, motive, debt, rule, and relationship detail.',
+    'Remove repetition, filler, and wordiness. Never replace concrete facts with vague summaries, drop details as minor, soften/censor anything, or invent new facts.',
+    'Write in neutral third person and keep the exact same language as the input.',
+    'Copy names, numbers, and quoted terms verbatim.',
+    'Return ONLY the compacted note text — no preamble, no headings, no quotes.'
 ].join('\n');
